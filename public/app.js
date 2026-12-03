@@ -1,13 +1,15 @@
 // SUPABASE CREDENTIALS (CONFIGURED)
 // =========================================================
-const SUPABASE_URL = "https://ggmsdvicirbfodswzilf.supabase.co";
+const SUPABASE_URL = "https://supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_jnJt6-2gsHXdbMdQEEWL5w_00k4bsE1";
-// ========================================================= 
+// =========================================================
 
 const STORAGE_KEY = "mediqueue_gm_bookings_v2";
 const LAST_TICKET_KEY = "mediqueue_gm_last_ticket";
+const LAST_BOOKING_META_KEY = "mediqueue_gm_last_booking_meta";
 const SLOT_CAPACITY = 4;
 
+// Single source of truth: add new hospitals or departments here in the future
 const HOSPITALS = {
   EFSTH: "EFSTH (Banjul)",
   KGH: "Kanifing General Hospital",
@@ -22,33 +24,31 @@ const DEPARTMENTS = {
   DEN: "Dental Clinic"
 };
 
-// Slots available
-
-const TIME_SLOTS = [
-  { label: "12:00 - 01:00 AM", startHour: 0, endHour: 1 },
-  { label: "01:00 - 02:00 AM", startHour: 1, endHour: 2 },
-  { label: "02:00 - 03:00 AM", startHour: 2, endHour: 3 },
-  { label: "03:00 - 04:00 AM", startHour: 3, endHour: 4 },
-  { label: "04:00 - 05:00 AM", startHour: 4, endHour: 5 },
-  { label: "05:00 - 06:00 AM", startHour: 5, endHour: 6 },
-  { label: "06:00 - 07:00 AM", startHour: 6, endHour: 7 },
-  { label: "07:00 - 08:00 AM", startHour: 7, endHour: 8 },
-  { label: "08:00 - 09:00 AM", startHour: 8, endHour: 9 },
-  { label: "09:00 - 10:00 AM", startHour: 9, endHour: 10 },
-  { label: "10:00 - 11:00 AM", startHour: 10, endHour: 11 },
-  { label: "11:00 - 12:00 PM", startHour: 11, endHour: 12 },
-  { label: "12:00 - 13:00 PM", startHour: 12, endHour: 13 },
-  { label: "01:00 - 14:00 PM", startHour: 13, endHour: 14 },
-  { label: "02:00 - 15:00 PM", startHour: 14, endHour: 15 },
-  { label: "03:00 - 16:00 PM", startHour: 15, endHour: 16 },
-  { label: "04:00 - 17:00 PM", startHour: 16, endHour: 17 },
-  { label: "05:00 - 18:00 PM", startHour: 17, endHour: 18 },
-  { label: "06:00 - 19:00 PM", startHour: 18, endHour: 19 },
-  { label: "07:00 - 20:00 PM", startHour: 19, endHour: 20 },
-  { label: "08:00 - 21:00 PM", startHour: 20, endHour: 21 },
-  { label: "09:00 - 22:00 PM", startHour: 21, endHour: 22 },
-  { label: "10:00 - 23:00 PM", startHour: 22, endHour: 23 },
-  { label: "11:00 - 00:00 AM", startHour: 23, endHour: 24 }
+const ALL_TIME_SLOTS = [
+  { label: "12:00 - 01:00 AM", startHour: 0, endHour: 1, clinicDefault: false },
+  { label: "01:00 - 02:00 AM", startHour: 1, endHour: 2, clinicDefault: false },
+  { label: "02:00 - 03:00 AM", startHour: 2, endHour: 3, clinicDefault: false },
+  { label: "03:00 - 04:00 AM", startHour: 3, endHour: 4, clinicDefault: false },
+  { label: "04:00 - 05:00 AM", startHour: 4, endHour: 5, clinicDefault: false },
+  { label: "05:00 - 06:00 AM", startHour: 5, endHour: 6, clinicDefault: false },
+  { label: "06:00 - 07:00 AM", startHour: 6, endHour: 7, clinicDefault: false },
+  { label: "07:00 - 08:00 AM", startHour: 7, endHour: 8, clinicDefault: false },
+  { label: "08:00 - 09:00 AM", startHour: 8, endHour: 9, clinicDefault: true },
+  { label: "09:00 - 10:00 AM", startHour: 9, endHour: 10, clinicDefault: true },
+  { label: "10:00 - 11:00 AM", startHour: 10, endHour: 11, clinicDefault: true },
+  { label: "11:00 - 12:00 PM", startHour: 11, endHour: 12, clinicDefault: true },
+  { label: "12:00 - 01:00 PM", startHour: 12, endHour: 13, clinicDefault: true },
+  { label: "01:00 - 02:00 PM", startHour: 13, endHour: 14, clinicDefault: true },
+  { label: "02:00 - 03:00 PM", startHour: 14, endHour: 15, clinicDefault: true },
+  { label: "03:00 - 04:00 PM", startHour: 15, endHour: 16, clinicDefault: true },
+  { label: "04:00 - 05:00 PM", startHour: 16, endHour: 17, clinicDefault: true },
+  { label: "05:00 - 06:00 PM", startHour: 17, endHour: 18, clinicDefault: true },
+  { label: "06:00 - 07:00 PM", startHour: 18, endHour: 19, clinicDefault: false },
+  { label: "07:00 - 08:00 PM", startHour: 19, endHour: 20, clinicDefault: false },
+  { label: "08:00 - 09:00 PM", startHour: 20, endHour: 21, clinicDefault: false },
+  { label: "09:00 - 10:00 PM", startHour: 21, endHour: 22, clinicDefault: false },
+  { label: "10:00 - 11:00 PM", startHour: 22, endHour: 23, clinicDefault: false },
+  { label: "11:00 - 12:00 AM", startHour: 23, endHour: 24, clinicDefault: false }
 ];
 
 const PRIORITY_WEIGHT = { Urgent: 1, Priority: 2, Routine: 3 };
@@ -57,11 +57,56 @@ let supabaseClient = null;
 let allBookings = [];
 let selectedSlot = null;
 let staffProfile = null;
+let currentAuthUserId = null;
+let showAll24Hours = false;
+let html5QrScanner = null;
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function normalizePhone(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.startsWith("220") && digits.length > 7 ? digits.slice(3) : digits;
+}
 
 function getTodayISO() {
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60000;
   return new Date(now - offset).toISOString().split("T")[0];
+}
+
+function getVisibleTimeSlots() {
+  return showAll24Hours
+    ? ALL_TIME_SLOTS
+    : ALL_TIME_SLOTS.filter((s) => s.clinicDefault);
+}
+
+function populateFacilityDropdowns() {
+  const hospitalOptions = Object.entries(HOSPITALS)
+    .map(([code, name]) => `<option value="${code}">${escapeHtml(name)}</option>`)
+    .join("");
+
+  const deptOptions = Object.entries(DEPARTMENTS)
+    .map(([code, name]) => `<option value="${code}">${escapeHtml(name)}</option>`)
+    .join("");
+
+  const hospSelect = document.getElementById("hospitalSelect");
+  const newStaffHospSelect = document.getElementById("newStaffHospitalInput");
+  const deptSelect = document.getElementById("deptSelect");
+  const staffDeptFilter = document.getElementById("staffDeptFilter");
+
+  if (hospSelect) hospSelect.innerHTML = hospitalOptions;
+  if (newStaffHospSelect) newStaffHospSelect.innerHTML = hospitalOptions;
+  if (deptSelect) deptSelect.innerHTML = deptOptions;
+  if (staffDeptFilter) {
+    staffDeptFilter.innerHTML = `<option value="ALL">All Departments</option>` + deptOptions;
+  }
 }
 
 function getSeedBookings() {
@@ -72,48 +117,52 @@ function getSeedBookings() {
       hospital: "EFSTH",
       dept: "OPD",
       date: today,
-      slot: "08:30 - 09:00 AM",
+      slot: "08:00 - 09:00 AM",
       name: "Mariama Touray",
       phone: "+220 701 2241",
       note: "Blood pressure follow-up",
       priority: "Priority",
-      status: "Seen"
+      status: "Seen",
+      created_at: new Date().toISOString()
     },
     {
       id: "EFSTH-OPD-102",
       hospital: "EFSTH",
       dept: "OPD",
       date: today,
-      slot: "08:30 - 09:00 AM",
+      slot: "09:00 - 10:00 AM",
       name: "Lamin Ceesay",
       phone: "+220 392 8810",
       note: "High fever & chills",
       priority: "Urgent",
-      status: "Checked-In"
+      status: "Checked-In",
+      created_at: new Date().toISOString()
     },
     {
       id: "EFSTH-OPD-103",
       hospital: "EFSTH",
       dept: "OPD",
       date: today,
-      slot: "09:00 - 09:30 AM",
+      slot: "10:00 - 11:00 AM",
       name: "Awa Njie",
       phone: "+220 981 4402",
       note: "General checkup",
       priority: "Routine",
-      status: "Booked"
+      status: "Booked",
+      created_at: new Date().toISOString()
     },
     {
       id: "KGH-MAT-101",
       hospital: "KGH",
       dept: "MAT",
       date: today,
-      slot: "09:00 - 09:30 AM",
+      slot: "09:00 - 10:00 AM",
       name: "Binta Camara",
       phone: "+220 512 7734",
       note: "Routine antenatal scan",
       priority: "Priority",
-      status: "Checked-In"
+      status: "Checked-In",
+      created_at: new Date().toISOString()
     }
   ];
 }
@@ -126,7 +175,6 @@ function isSupabaseConfigured() {
     SUPABASE_ANON_KEY.length > 20
   );
 }
-
 
 function setSyncBadge(isCloud) {
   const badge = document.getElementById("syncStatusBadge");
@@ -193,60 +241,58 @@ async function fetchFromSupabase() {
   }
 }
 
+// =========================================================
+// ROLE SEPARATION: NURSE/RECEPTIONIST VS. LOCAL HOSPITAL IT
+// =========================================================
 async function loadStaffProfile(user) {
   if (!supabaseClient || !user) return false;
 
-    const { data: profile, error } = await supabaseClient
+  const { data: profile, error } = await supabaseClient
     .from("staff_profiles")
-    .select("full_name, hospital, role, is_active")
+    .select("user_id, full_name, hospital, role, is_active")
     .eq("user_id", user.id)
     .single();
 
   if (error || !profile || profile.is_active === false) {
     await supabaseClient.auth.signOut();
     staffProfile = null;
+    currentAuthUserId = null;
     if (profile?.is_active === false) {
       document.getElementById("pinError").textContent =
-        "Access blocked by Hospital IT Admin. Please contact IT Department.";
+        "Access blocked by your Hospital IT Department. Please contact local IT.";
     }
     return false;
   }
 
   staffProfile = profile;
+  currentAuthUserId = user.id;
 
-  const roleText = (profile.role || "nurse").toUpperCase();
-  document.getElementById("staffRoleBadge").textContent = `${roleText} • ${profile.hospital}`;
-  document.getElementById("staffWelcomeTitle").textContent = `${profile.full_name} — ${HOSPITALS[profile.hospital] || profile.hospital}`;
-  document.getElementById("staffFilterLabel").textContent = `Filtered to ${HOSPITALS[profile.hospital] || profile.hospital} • Urgent & Priority auto-sort to top`;
+  const isITAdmin = profile.role === "admin";
+  const hospitalName = HOSPITALS[profile.hospital] || profile.hospital;
+  const roleLabel = isITAdmin ? "HOSPITAL IT ADMIN" : (profile.role || "nurse").toUpperCase();
 
-  const hospFilter = document.getElementById("staffHospitalFilter");
-  hospFilter.value = profile.hospital;
-  hospFilter.disabled = true;
+  document.getElementById("staffRoleBadge").textContent = `${roleLabel} • ${profile.hospital}`;
+  document.getElementById("staffWelcomeTitle").textContent = `${profile.full_name} — ${hospitalName}`;
+  document.getElementById("pinError").textContent = "";
 
   document.getElementById("staffLockCard").classList.add("hidden");
   document.getElementById("staffDashboard").classList.remove("hidden");
-  document.getElementById("pinError").textContent = "";
-  
-  const adminCard = document.getElementById("adminProvisionCard");
-  if (profile.role === "admin") {
-    adminCard.classList.remove("hidden");
-    loadIssuedStaffRegistry();
-  } 
-  else {
-    adminCard.classList.add("hidden");
-  }
 
-  
-  renderStaffQueue();
-  return true;
-}
-// Restoring access for staff
-window.toggleStaffAccess = async function (userId, newStatus) {
+  const quickScanBtn = document.getElementById("quickScanBtn");
+  const clinicalControls = document.getElementById("clinicalControlsBlock");
+  const clinicalQueue = document.getElementById("clinicalQueueSection");
+  const adminCard = document.getElementById("adminProvisionCard");
+
+  if (isITAdmin) {
+    document.getElementById("staffFilterLabel").textContent =
+      window.toggleStaffAccess = async function (userId, newStatus) {
   if (!supabaseClient || staffProfile?.role !== "admin") return;
+
   const { error } = await supabaseClient
     .from("staff_profiles")
     .update({ is_active: newStatus })
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .eq("hospital", staffProfile.hospital);
 
   if (error) {
     showToast("Error: " + error.message);
@@ -258,55 +304,62 @@ window.toggleStaffAccess = async function (userId, newStatus) {
 
 async function loadIssuedStaffRegistry() {
   const listEl = document.getElementById("issuedStaffList");
-  if (!supabaseClient || !listEl) return;
+  if (!supabaseClient || !listEl || staffProfile?.role !== "admin") return;
+
+  const assignedHosp = staffProfile.hospital;
 
   const [{ data: registry }, { data: profiles }] = await Promise.all([
     supabaseClient
       .from("hospital_staff_registry")
       .select("staff_id, full_name, hospital, role, is_claimed")
+      .eq("hospital", assignedHosp)
       .order("created_at", { ascending: false }),
     supabaseClient
       .from("staff_profiles")
       .select("user_id, full_name, hospital, role, is_active")
+      .eq("hospital", assignedHosp)
   ]);
 
   if (!registry) return;
 
-  let html = `<strong>Issued Staff Registry (${registry.length}):</strong><br>` +
-    registry
-      .map(
-        (r) =>
-          `<div style="padding:6px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between;">
-            <span><strong>${r.staff_id}</strong> — ${r.full_name} (${r.hospital} • ${r.role})</span>
-            <span style="color:${r.is_claimed ? '#0f766e' : '#d97706'}; font-weight:600;">
-              ${r.is_claimed ? '● Active' : '○ Pending Signup'}
-            </span>
-          </div>`
-      )
-      .join("");
+  let html =
+    `<strong>${HOSPITALS[assignedHosp] || assignedHosp} — Issued Staff Registry (${registry.length}):</strong><br>` +
+    (registry.length === 0
+      ? `<p class="muted" style="margin-top:6px;">No Staff IDs issued for ${assignedHosp} yet.</p>`
+      : registry
+          .map(
+            (r) =>
+              `<div style="padding:6px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; gap:8px;">
+                <span><strong>${escapeHtml(r.staff_id)}</strong> — ${escapeHtml(r.full_name)} (${escapeHtml(r.role)})</span>
+                <span style="color:${r.is_claimed ? "#0f766e" : "#d97706"}; font-weight:600; white-space:nowrap;">
+                  ${r.is_claimed ? "● Active" : "○ Pending Signup"}
+                </span>
+              </div>`
+          )
+          .join(""));
 
   if (profiles && profiles.length > 0) {
     html +=
-      `<div style="margin-top:14px;"><strong>Staff Account Access Control (${profiles.length}):</strong></div>` +
+      `<div style="margin-top:16px;"><strong>${assignedHosp} Staff Account Access Control (${profiles.length}):</strong></div>` +
       profiles
         .map((p) => {
           const active = p.is_active !== false;
-          const isSelf = staffProfile && p.full_name === staffProfile.full_name && p.role === "admin";
+          const isSelf = p.user_id === currentAuthUserId;
           const statusBadge = active
             ? `<span style="color:#0f766e; font-weight:600; font-size:0.8rem; margin-left:6px;">● Active</span>`
             : `<span style="color:#dc2626; font-weight:600; font-size:0.8rem; margin-left:6px;">⛔ Blocked</span>`;
 
           return `<div style="padding:8px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <div>
-              <span><strong>${p.full_name}</strong> (${p.hospital} • ${p.role})</span>
+              <span><strong>${escapeHtml(p.full_name)}</strong> (${escapeHtml(p.role)})</span>
               ${statusBadge}
             </div>
             ${
               isSelf
-                ? `<span style="color:#0f766e; font-weight:600;">Current Admin</span>`
+                ? `<span style="color:#0f766e; font-weight:600; font-size:0.8rem;">Current IT Admin</span>`
                 : active
                 ? `<button type="button" class="btn-danger btn-sm" onclick="toggleStaffAccess('${p.user_id}', false)">Block Access</button>`
-                : `<button type="button" class="btn-primary btn-sm" onclick="toggleStaffAccess('${p.user_id}', true)">Unblock Access</button>`
+                : `<button type="button" class="btn-primary btn-sm" style="width:auto;" onclick="toggleStaffAccess('${p.user_id}', true)">Unblock Access</button>`
             }
           </div>`;
         })
@@ -315,7 +368,6 @@ async function loadIssuedStaffRegistry() {
 
   listEl.innerHTML = html;
 }
-// end of revoking and restoring access
 
 async function saveNewBooking(ticket) {
   if (supabaseClient) {
@@ -356,7 +408,7 @@ function refreshAllViews() {
   if (document.getElementById("panel-ticket").classList.contains("active")) {
     renderMyPass();
   }
-  if (staffProfile) {
+  if (staffProfile && staffProfile.role !== "admin") {
     renderStaffQueue();
   }
 }
@@ -365,7 +417,7 @@ function showToast(msg) {
   const toast = document.getElementById("toast");
   toast.textContent = msg;
   toast.classList.add("show");
-  setTimeout(() => toast.classList.remove("show"), 2600);
+  setTimeout(() => toast.classList.remove("show"), 3200);
 }
 
 function switchTab(tabName) {
@@ -376,20 +428,27 @@ function switchTab(tabName) {
     panel.classList.toggle("active", panel.id === `panel-${tabName}`);
   });
   if (tabName === "ticket") renderMyPass();
-  if (tabName === "staff" && staffProfile) renderStaffQueue();
+  if (tabName === "staff" && staffProfile && staffProfile.role !== "admin") renderStaffQueue();
 }
 
 function updateCrowdBanner() {
   const hospital = document.getElementById("hospitalSelect").value;
   const dept = document.getElementById("deptSelect").value;
   const date = document.getElementById("dateInput").value;
+  const visibleSlots = getVisibleTimeSlots();
+  const visibleLabels = new Set(visibleSlots.map((s) => s.label));
+
   const filtered = allBookings.filter(
-    (b) => b.hospital === hospital && b.dept === dept && b.date === date
+    (b) =>
+      b.hospital === hospital &&
+      b.dept === dept &&
+      b.date === date &&
+      visibleLabels.has(b.slot)
   );
 
-  const totalCap = TIME_SLOTS.length * SLOT_CAPACITY;
+  const totalCap = visibleSlots.length * SLOT_CAPACITY;
   const count = filtered.length;
-  const pct = Math.min(100, Math.round((count / totalCap) * 100));
+  const pct = totalCap > 0 ? Math.min(100, Math.round((count / totalCap) * 100)) : 0;
 
   document.getElementById("bannerHospitalName").textContent = HOSPITALS[hospital];
   document.getElementById("bannerDeptName").textContent = `${DEPARTMENTS[dept]} • ${date}`;
@@ -430,10 +489,11 @@ function renderSlots() {
   const grid = document.getElementById("slotsGrid");
   grid.innerHTML = "";
 
-   const todayStr = getTodayISO();
+  const todayStr = getTodayISO();
   const currentHour = new Date().getHours();
+  const slotsToRender = getVisibleTimeSlots();
 
-   TIME_SLOTS.forEach((slotObj) => {
+  slotsToRender.forEach((slotObj) => {
     const slot = slotObj.label;
     const isPastToday = date === todayStr && currentHour >= slotObj.endHour;
     const taken = filtered.filter((b) => b.slot === slot).length;
@@ -469,7 +529,6 @@ function renderSlots() {
     btn.addEventListener("click", () => {
       if (isFull) {
         showToast("No slot available for this hour. Please choose another time.");
-        alert("No slot available for " + slot + ". Please pick another hour.");
         return;
       }
       selectedSlot = slot;
@@ -479,7 +538,6 @@ function renderSlots() {
     grid.appendChild(btn);
   });
 
-
   updateCrowdBanner();
 }
 
@@ -488,16 +546,36 @@ function generateTicketId(hospital, dept) {
   return `${hospital}-${dept}-${randomSuffix}`;
 }
 
-async function handleBookingSubmit(e) {
+// =========================================================
+// ANTI-STACKING & 24-HOUR COOLDOWN GUARD
+// =========================================================
+function findBlockingExistingBooking(phone, selectedDate) {
+  const normPhone = normalizePhone(phone);
+  const nowMs = Date.now();
+  const twentyFourHoursMs = 24 * 60 * 60 * 1000;
+
+  for (const b of allBookings) {
+    if (normalizePhone(b.phone) !== normPhone) continue;
+
+    if (b.status === "Booked" || b.status === "Checked-In") {
+      return {
+        reason: `Active appointment (${b.id} at ${HOSPITALS[b.hospital] || b.hospital}) is already ${b.status}. Complete it before booking again.`,
+        ticket: b
+      };
+    }
+
+    const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
+    if ((!Number.isNaN(createdMs) && nowMs - createdMs < twentyFourHoursMs) || b.date === selectedDate) {
+      async function handleBookingSubmit(e) {
   e.preventDefault();
   if (!selectedSlot) {
-    showToast("Please select a 30-minute time window first.");
+    showToast("Please select a 1-hour arrival window first.");
     return;
   }
 
   const submitBtn = document.getElementById("bookSubmitBtn");
   submitBtn.disabled = true;
-  submitBtn.textContent = "Confirming Slot...";
+  submitBtn.textContent = "Checking Eligibility...";
 
   const hospital = document.getElementById("hospitalSelect").value;
   const dept = document.getElementById("deptSelect").value;
@@ -509,19 +587,32 @@ async function handleBookingSubmit(e) {
 
   if (supabaseClient) await fetchFromSupabase();
 
+  const conflict = findBlockingExistingBooking(phone, date);
+  if (conflict) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Confirm Staggered Slot & Generate QR Pass";
+    showToast(conflict.reason);
+    if (conflict.ticket) {
+      localStorage.setItem(LAST_TICKET_KEY, conflict.ticket.id);
+      switchTab("ticket");
+    }
+    return;
+  }
+
   const slotCount = allBookings.filter(
     (b) => b.hospital === hospital && b.dept === dept && b.date === date && b.slot === selectedSlot
   ).length;
 
-    if (slotCount >= SLOT_CAPACITY) {
+  if (slotCount >= SLOT_CAPACITY) {
     showToast("No slot available for this hour. Please pick another.");
-    alert("No slot available for " + selectedSlot + ". Please pick another hour.");
     selectedSlot = null;
     submitBtn.disabled = false;
     submitBtn.textContent = "Confirm Staggered Slot & Generate QR Pass";
     renderSlots();
     return;
   }
+
+  submitBtn.textContent = "Confirming Slot...";
 
   const newTicket = {
     id: generateTicketId(hospital, dept),
@@ -542,6 +633,14 @@ async function handleBookingSubmit(e) {
 
   if (ok) {
     localStorage.setItem(LAST_TICKET_KEY, newTicket.id);
+    localStorage.setItem(
+      LAST_BOOKING_META_KEY,
+      JSON.stringify({
+        id: newTicket.id,
+        phone: normalizePhone(phone),
+        timestamp: Date.now()
+      })
+    );
     document.getElementById("bookingForm").reset();
     document.getElementById("dateInput").value = date;
     selectedSlot = null;
@@ -566,9 +665,9 @@ function renderMyPass() {
       <div class="ticket-top">
         <div>
           <div style="font-size:0.75rem; opacity:0.88;">DIGITAL QR QUEUE PASS</div>
-          <div class="ticket-code">${ticket.id}</div>
+          <div class="ticket-code">${escapeHtml(ticket.id)}</div>
         </div>
-        <span class="badge-live" style="background:#fff;">${ticket.status.toUpperCase()}</span>
+        <span class="badge-live" style="background:#fff;">${escapeHtml(ticket.status).toUpperCase()}</span>
       </div>
 
       <div class="qr-section">
@@ -577,17 +676,17 @@ function renderMyPass() {
       </div>
 
       <div class="ticket-body">
-        <div class="ticket-row"><span class="ticket-label">Patient</span><span class="ticket-val">${ticket.name}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Triage Level</span><span class="ticket-val"><span class="prio-tag prio-${ticket.priority || 'Routine'}">${ticket.priority || 'Routine'}</span></span></div>
-        <div class="ticket-row"><span class="ticket-label">Hospital</span><span class="ticket-val">${HOSPITALS[ticket.hospital]}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Department</span><span class="ticket-val">${DEPARTMENTS[ticket.dept]}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Date</span><span class="ticket-val">${ticket.date}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Arrival Window</span><span class="ticket-val" style="color:#0f766e;">${ticket.slot}</span></div>
+        <div class="ticket-row"><span class="ticket-label">Patient</span><span class="ticket-val">${escapeHtml(ticket.name)}</span></div>
+        <div class="ticket-row"><span class="ticket-label">Triage Level</span><span class="ticket-val"><span class="prio-tag prio-${escapeHtml(ticket.priority || "Routine")}">${escapeHtml(ticket.priority || "Routine")}</span></span></div>
+        <div class="ticket-row"><span class="ticket-label">Hospital</span><span class="ticket-val">${escapeHtml(HOSPITALS[ticket.hospital])}</span></div>
+        <div class="ticket-row"><span class="ticket-label">Department</span><span class="ticket-val">${escapeHtml(DEPARTMENTS[ticket.dept])}</span></div>
+        <div class="ticket-row"><span class="ticket-label">Date</span><span class="ticket-val">${escapeHtml(ticket.date)}</span></div>
+        <div class="ticket-row"><span class="ticket-label">Arrival Window</span><span class="ticket-val" style="color:#0f766e;">${escapeHtml(ticket.slot)}</span></div>
       </div>
 
       <div class="ticket-actions">
         <button class="btn-primary" id="copyWhatsappBtn">Copy for WhatsApp</button>
-        <button class="btn-outline" id="newBookingBtn">Book Another</button>
+        <button class="btn-outline" id="newBookingBtn">Back to Booking</button>
       </div>
     </div>
   `;
@@ -604,7 +703,7 @@ function renderMyPass() {
       width: 136,
       height: 136,
       colorDark: "#0f172a",
-      colorLight: "#ffffff" 
+      colorLight: "#ffffff"
     });
   }
 
@@ -627,16 +726,19 @@ function renderMyPass() {
 }
 
 function renderStaffQueue() {
-  if (!staffProfile) return;
+  if (!staffProfile || staffProfile.role === "admin") return;
 
   const assignedHosp = staffProfile.hospital;
   const deptFilter = document.getElementById("staffDeptFilter").value;
+  const dateFilter = document.getElementById("staffDateFilter").value;
+  const todayStr = getTodayISO();
 
   const filtered = allBookings
     .filter((b) => {
       const matchHosp = b.hospital === assignedHosp;
       const matchDept = deptFilter === "ALL" || b.dept === deptFilter;
-      return matchHosp && matchDept;
+      const matchDate = dateFilter === "ALL" || b.date === todayStr;
+      return matchHosp && matchDept && matchDate;
     })
     .sort((a, b) => {
       const wA = PRIORITY_WEIGHT[a.priority || "Routine"] || 3;
@@ -653,7 +755,7 @@ function renderStaffQueue() {
 
   const list = document.getElementById("staffQueueList");
   if (filtered.length === 0) {
-    list.innerHTML = `<div class="card"><p class="muted">No patient bookings at ${HOSPITALS[assignedHosp] || assignedHosp} match this filter.</p></div>`;
+    list.innerHTML = `<div class="card"><p class="muted">No patient bookings at ${escapeHtml(HOSPITALS[assignedHosp] || assignedHosp)} match this filter.</p></div>`;
     return;
   }
 
@@ -668,28 +770,28 @@ function renderStaffQueue() {
           : "status-booked";
 
       return `
-        <div class="queue-item border-${prio}">
+        <div class="queue-item border-${escapeHtml(prio)}">
           <div class="queue-meta">
-            <h4>${item.id} — ${item.name} <span class="prio-tag prio-${prio}">${prio}</span></h4>
-            <p>${HOSPITALS[item.hospital]} • ${DEPARTMENTS[item.dept]}</p>
-            <p><strong>${item.slot}</strong> (${item.date}) • ${item.phone}</p>
-            <p>Note: ${item.note}</p>
-            <span class="status-tag ${statusClass}">${item.status}</span>
+            <h4>${escapeHtml(item.id)} — ${escapeHtml(item.name)} <span class="prio-tag prio-${escapeHtml(prio)}">${escapeHtml(prio)}</span></h4>
+            <p>${escapeHtml(HOSPITALS[item.hospital])} • ${escapeHtml(DEPARTMENTS[item.dept])}</p>
+            <p><strong>${escapeHtml(item.slot)}</strong> (${escapeHtml(item.date)}) • ${escapeHtml(item.phone)}</p>
+            <p>Note: ${escapeHtml(item.note)}</p>
+            <span class="status-tag ${statusClass}">${escapeHtml(item.status)}</span>
           </div>
           <div class="queue-btns">
             ${
               item.status === "Booked"
-                ? `<button class="btn-secondary btn-sm" onclick="updatePatientStatus('${item.id}', 'Checked-In')">Check In</button>`
+                ? `<button class="btn-secondary btn-sm" onclick="updatePatientStatus('${escapeHtml(item.id)}', 'Checked-In')">Check In</button>`
                 : ""
             }
             ${
               item.status !== "Seen"
-                ? `<button class="btn-primary btn-sm" onclick="updatePatientStatus('${item.id}', 'Seen')">Mark Seen</button>`
+                ? `<button class="btn-primary btn-sm" onclick="updatePatientStatus('${escapeHtml(item.id)}', 'Seen')">Mark Seen</button>`
                 : `<span class="muted" style="font-size:0.75rem;">Completed</span>`
             }
             ${
               prio !== "Urgent" && item.status !== "Seen"
-                ? `<button class="btn-danger btn-sm" onclick="escalatePriority('${item.id}')">Flag Urgent</button>`
+                ? `<button class="btn-danger btn-sm" onclick="escalatePriority('${escapeHtml(item.id)}')">Flag Urgent</button>`
                 : ""
             }
           </div>
@@ -711,278 +813,15 @@ window.escalatePriority = async function (id) {
   showToast(`${id} escalated to URGENT priority!`);
 };
 
-function applyPortalMode() {
-  const params = new URLSearchParams(window.location.search);
-  const isStaffPortal = params.get("staff") === "1";
-  const tabPatient = document.getElementById("tabPatient");
-  const tabTicket = document.getElementById("tabTicket");
-  const tabStaff = document.getElementById("tabStaff");
-  const crowdBanner = document.getElementById("crowdBanner");
-  const subtitle = document.getElementById("portalSubtitle");
-  const switchLink = document.getElementById("portalSwitchLink");
+// =========================================================
+// LIVE CAMERA QR SCANNER + MANUAL FALLBACK
+// =========================================================
+async function processCheckInCode(rawCode) {
+  if (!staffProfile || staffProfile.role === "admin") return;
+  let ticketId = String(rawCode || "").trim();
+  if (!ticketId) return;
 
-  if (isStaffPortal) {
-    if (tabPatient) tabPatient.style.display = "none";
-    if (tabTicket) tabTicket.style.display = "none";
-    if (tabStaff) tabStaff.style.display = "inline-block";
-    if (crowdBanner) crowdBanner.style.display = "none";
-    if (subtitle) subtitle.textContent = "Hospital Reception & Clinical Triage Workstation";
-    if (switchLink) {
-      switchLink.href = "/";
-      switchLink.textContent = "← Patient Portal";
-    }
-    switchTab("staff");
-  } else {
-    if (tabPatient) tabPatient.style.display = "inline-block";
-    if (tabTicket) tabTicket.style.display = "inline-block";
-    if (tabStaff) tabStaff.style.display = "none";
-    if (subtitle) subtitle.textContent = "Staggered Hospital Appointment & Triage System";
-    if (switchLink) {
-      switchLink.href = "/?staff=1";
-      switchLink.textContent = "Staff Portal →";
-    }
-    switchTab("patient");
-  }
-}
-
-function init() {
-  const dateInput = document.getElementById("dateInput");
-  dateInput.value = getTodayISO();
-  dateInput.min = getTodayISO();
-
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-  });
-
-  ["hospitalSelect", "deptSelect", "dateInput"].forEach((id) => {
-    document.getElementById(id).addEventListener("change", () => {
-      selectedSlot = null;
-      renderSlots();
-    });
-  });
-
-  document.getElementById("bookingForm").addEventListener("submit", handleBookingSubmit);
-
-  document.getElementById("staffLoginForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const errorEl = document.getElementById("pinError");
-    const loginBtn = document.getElementById("unlockStaffBtn");
-    errorEl.textContent = "";
-
-    if (!supabaseClient) {
-      errorEl.textContent = "Cloud connection unavailable. Check internet or reload.";
-      return;
-    }
-
-    const email = document.getElementById("staffEmailInput").value.trim();
-    const password = document.getElementById("staffPasswordInput").value;
-
-    loginBtn.disabled = true;
-    loginBtn.textContent = "Signing In...";
-
-    const { data, error } = await supabaseClient.auth.signInWithPassword({
-      email,
-      password
-    });
-
-    if (error || !data?.user) {
-      loginBtn.disabled = false;
-      loginBtn.textContent = "Sign In to Dashboard";
-      errorEl.textContent = error?.message || "Invalid email or password.";
-      return;
-    }
-
-    const loaded = await loadStaffProfile(data.user);
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Sign In to Dashboard";
-
-    if (!loaded) {
-      errorEl.textContent = "Access blocked by Hospital IT Admin -- Please contact IT department.";
-    } else {
-      document.getElementById("staffLoginForm").reset();
-      showToast(`Signed in as ${staffProfile.full_name}`);
-    }
-  });
-    const showLoginBtn = document.getElementById("showStaffLoginBtn");
-  const showRegisterBtn = document.getElementById("showStaffRegisterBtn");
-  const loginSection = document.getElementById("staffLoginSection");
-  const registerSection = document.getElementById("staffRegisterSection");
-
-  showLoginBtn.addEventListener("click", () => {
-    loginSection.classList.remove("hidden");
-    registerSection.classList.add("hidden");
-    showLoginBtn.className = "btn-primary btn-sm";
-    showRegisterBtn.className = "btn-outline btn-sm";
-    document.getElementById("pinError").textContent = "";
-  });
-
-  showRegisterBtn.addEventListener("click", () => {
-    registerSection.classList.remove("hidden");
-    loginSection.classList.add("hidden");
-    showRegisterBtn.className = "btn-primary btn-sm";
-    showLoginBtn.className = "btn-outline btn-sm";
-    document.getElementById("pinError").textContent = "";
-  });
-
-  document.getElementById("staffRegisterForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const errorEl = document.getElementById("pinError");
-    const regBtn = document.getElementById("registerStaffBtn");
-    errorEl.textContent = "";
-
-    if (!supabaseClient) {
-      errorEl.textContent = "Cloud connection unavailable. Check internet or reload.";
-      return;
-    }
-
-    const staffId = document.getElementById("regStaffIdInput").value.trim().toUpperCase();
-    const fullName = document.getElementById("regFullNameInput").value.trim();
-    const email = document.getElementById("regEmailInput").value.trim();
-    const password = document.getElementById("regPasswordInput").value;
-
-    regBtn.disabled = true;
-    regBtn.textContent = "Verifying Staff ID...";
-
-    const { data, error } = await supabaseClient.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          staff_id: staffId,
-          full_name: fullName
-        }
-      }
-    });
-
-    if (error || !data?.user) {
-      regBtn.disabled = false;
-      regBtn.textContent = "Verify ID & Create Account";
-      const msg = error?.message || "Registration failed.";
-      errorEl.textContent = msg.includes("Database error saving new user")
-        ? "Invalid or already registered Hospital Staff ID. Contact Hospital IT."
-        : msg;
-      return;
-    }
-
-    const loaded = await loadStaffProfile(data.user);
-    regBtn.disabled = false;
-    regBtn.textContent = "Verify ID & Create Account";
-
-    if (!loaded) {
-      errorEl.textContent = "Account created, but staff profile could not be loaded.";
-    } else {
-      document.getElementById("staffRegisterForm").reset();
-      showToast(`Verified! Welcome ${staffProfile.full_name}`);
-    }
-  });
-    document.getElementById("issueStaffForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!supabaseClient || staffProfile?.role !== "admin") return;
-
-    const btn = document.getElementById("issueStaffBtn");
-    const staff_id = document.getElementById("newStaffIdInput").value.trim().toUpperCase();
-    const full_name = document.getElementById("newStaffNameInput").value.trim();
-    const hospital = document.getElementById("newStaffHospitalInput").value;
-    const role = document.getElementById("newStaffRoleInput").value;
-
-    btn.disabled = true;
-    btn.textContent = "Issuing ID...";
-
-    const { error } = await supabaseClient
-      .from("hospital_staff_registry")
-      .insert([{ staff_id, full_name, hospital, role }]);
-
-    btn.disabled = false;
-    btn.textContent = "+ Issue Approved Staff ID";
-
-    if (error) {
-      showToast("Error: " + error.message);
-    } else {
-      document.getElementById("issueStaffForm").reset();
-      showToast(`Issued ${staff_id} for ${full_name}`);
-      loadIssuedStaffRegistry();
-    }
-  });
-
-  document.getElementById("lockStaffBtn").addEventListener("click", async () => {
-    if (supabaseClient) {
-      await supabaseClient.auth.signOut();
-    }
-    staffProfile = null;
-    document.getElementById("staffDashboard").classList.add("hidden");
-    document.getElementById("staffLockCard").classList.remove("hidden");
-    showToast("Signed out of Staff Triage");
-  });
-
-  document.getElementById("quickScanBtn").addEventListener("click", async () => {
-    if (!staffProfile) return;
-    const code = prompt("Enter or scan Patient Ticket ID (e.g., EFSTH-OPD-103):");
-    if (!code) return;
-    let ticketId = code.trim();
-    try {
-      const parsed = JSON.parse(ticketId);
-      if (parsed.id) ticketId = parsed.id;
-    } catch (_) {}
-
-    const match = allBookings.find(
-      (b) => b.id.toLowerCase() === ticketId.toLowerCase() && b.hospital === staffProfile.hospital
-    );
-    if (match) {
-      await updateBookingRecord(match.id, { status: "Checked-In" });
-      refreshAllViews();
-      showToast(`QR Verified: ${match.name} (${match.id}) Checked In!`);
-    } else {
-      showToast(`Ticket ID not found in ${staffProfile.hospital} records.`);
-    }
-  });
-
-  document.getElementById("staffDeptFilter").addEventListener("change", renderStaffQueue);
-
-  applyPortalMode();
-  initDataLayer();
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  }
-    const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) {
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      window.navigator.standalone === true;
-
-    if (!isStandalone) {
-      installBtn.classList.remove("hidden");
-    }
-
-    installBtn.addEventListener("click", async () => {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        const { outcome } = await deferredInstallPrompt.userChoice;
-        if (outcome === "accepted") {
-          installBtn.classList.add("hidden");
-        }
-        deferredInstallPrompt = null;
-      } else {
-        showToast("Tap your browser menu (⋮ or Share) → 'Add to Home Screen' to install.");
-      }
-    });
-  }
-}
-
-document.addEventListener("DOMContentLoaded", init);
-
-let deferredInstallPrompt = null;
-
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.remove("hidden");
-});
-
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.add("hidden");
-  showToast("MediQueue GM installed on your device!");
-});
+  try {
+    const parsed = JSON.parse(ticketId);
+    if (parsed.id) ticketId = parsed.id;
+  } catch (_) {}
