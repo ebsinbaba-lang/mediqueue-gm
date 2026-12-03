@@ -825,3 +825,284 @@ async function processCheckInCode(rawCode) {
     const parsed = JSON.parse(ticketId);
     if (parsed.id) ticketId = parsed.id;
   } catch (_) {}
+
+    const match = allBookings.find(
+    (b) => b.id.toLowerCase() === ticketId.toLowerCase() && b.hospital === staffProfile.hospital
+  );
+
+  if (match) {
+    await updateBookingRecord(match.id, { status: "Checked-In" });
+    refreshAllViews();
+    await closeQrScannerModal();
+    showToast(`QR Verified: ${match.name} (${match.id}) Checked In!`);
+  } else {
+    showToast(`Ticket ID "${ticketId}" not found in ${staffProfile.hospital} records.`);
+  }
+}
+
+async function openQrScannerModal() {
+  const modal = document.getElementById("qrScannerModal");
+  modal.classList.remove("hidden");
+
+  if (window.Html5Qrcode) {
+    try {
+      html5QrScanner = new window.Html5Qrcode("qrReaderContainer");
+      await html5QrScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 200, height: 200 } },
+        (decodedText) => {
+          processCheckInCode(decodedText);
+        },
+        () => {}
+      );
+    } catch (_) {
+      document.getElementById("qrReaderContainer").innerHTML =
+        `<p style="color:#fff; padding:24px; text-align:center; font-size:0.84rem;">Camera unavailable or permission denied. Enter the Ticket ID manually below.</p>`;
+    }
+  }
+}
+
+async function closeQrScannerModal() {
+  const modal = document.getElementById("qrScannerModal");
+  modal.classList.add("hidden");
+  if (html5QrScanner) {
+    try {
+      await html5QrScanner.stop();
+      html5QrScanner.clear();
+    } catch (_) {}
+    html5QrScanner = null;
+  }
+  document.getElementById("qrReaderContainer").innerHTML = "";
+}
+
+function applyPortalMode() {
+  const params = new URLSearchParams(window.location.search);
+  const isStaffPortal = params.get("staff") === "1";
+  const mainTabs = document.getElementById("mainTabs");
+  const tabPatient = document.getElementById("tabPatient");
+  const tabTicket = document.getElementById("tabTicket");
+  const tabStaff = document.getElementById("tabStaff");
+  const crowdBanner = document.getElementById("crowdBanner");
+  const subtitle = document.getElementById("portalSubtitle");
+  const switchLink = document.getElementById("portalSwitchLink");
+
+  if (isStaffPortal) {
+    if (mainTabs) {
+      mainTabs.classList.remove("tabs-2");
+      mainTabs.classList.add("tabs-1");
+    }
+    if (tabPatient) tabPatient.style.display = "none";
+    if (tabTicket) tabTicket.style.display = "none";
+    if (tabStaff) tabStaff.style.display = "inline-block";
+    if (crowdBanner) crowdBanner.style.display = "none";
+    if (subtitle) subtitle.textContent = "Hospital Reception, Triage & Local IT Workstation";
+    if (switchLink) {
+      switchLink.href = "/";
+      switchLink.textContent = "← Patient Portal";
+    }
+    switchTab("staff");
+  } else {
+    if (mainTabs) {
+      mainTabs.classList.remove("tabs-1");
+      mainTabs.classList.add("tabs-2");
+    }
+    if (tabPatient) tabPatient.style.display = "inline-block";
+    if (tabTicket) tabTicket.style.display = "inline-block";
+    if (tabStaff) tabStaff.style.display = "none";
+    if (subtitle) subtitle.textContent = "Staggered Hospital Appointment & Triage System";
+    if (switchLink) {
+      switchLink.href = "/?staff=1";
+      switchLink.textContent = "Staff Portal →";
+    }
+    switchTab("patient");
+  }
+}
+
+function init() {
+  populateFacilityDropdowns();
+
+  const dateInput = document.getElementById("dateInput");
+  dateInput.value = getTodayISO();
+  dateInput.min = getTodayISO();
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  ["hospitalSelect", "deptSelect", "dateInput"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", () => {
+      selectedSlot = null;
+      renderSlots();
+    });
+  });
+
+  const toggleHoursBtn = document.getElementById("toggleHoursBtn");
+  if (toggleHoursBtn) {
+    toggleHoursBtn.addEventListener("click", () => {
+      showAll24Hours = !showAll24Hours;
+      toggleHoursBtn.textContent = showAll24Hours ? "Clinic Hours (8am–6pm)" : "Show 24h";
+      selectedSlot = null;
+      renderSlots();
+    });
+  }
+
+  document.getElementById("bookingForm").addEventListener("submit", handleBookingSubmit);
+
+  document.getElementById("staffLoginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById("pinError");
+    const loginBtn = document.getElementById("unlockStaffBtn");
+    errorEl.textContent = "";
+
+    if (!supabaseClient) {
+      errorEl.textContent = "Cloud connection unavailable. Check internet or reload.";
+      return;
+    }
+
+    const email = document.getElementById("staffEmailInput").value.trim();
+    const password = document.getElementById("staffPasswordInput").value;
+
+    loginBtn.disabled = true;
+    loginBtn.textContent = "Signing In...";
+
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error || !data?.user) {
+      loginBtn.disabled = false;
+      loginBtn.textContent = "Sign In to Workstation";
+      errorEl.textContent = error?.message || "Invalid email or password.";
+      return;
+    }
+
+    const loaded = await loadStaffProfile(data.user);
+    loginBtn.disabled = false;
+    loginBtn.textContent = "Sign In to Workstation";
+
+    if (!loaded) {
+      errorEl.textContent = "Access blocked by your Hospital IT Department -- Please contact local IT.";
+    } else {
+      document.getElementById("staffLoginForm").reset();
+      showToast(`Signed in as ${staffProfile.full_name}`);
+    }
+  });
+
+  const showLoginBtn = document.getElementById("showStaffLoginBtn");
+  const showRegisterBtn = document.getElementById("showStaffRegisterBtn");
+  const loginSection = document.getElementById("staffLoginSection");
+  const registerSection = document.getElementById("staffRegisterSection");
+
+  showLoginBtn.addEventListener("click", () => {
+    loginSection.classList.remove("hidden");
+    registerSection.classList.add("hidden");
+    showLoginBtn.className = "btn-primary btn-sm";
+    showRegisterBtn.className = "btn-outline btn-sm";
+    document.getElementById("pinError").textContent = "";
+  });
+
+  showRegisterBtn.addEventListener("click", () => {
+    registerSection.classList.remove("hidden");
+    loginSection.classList.add("hidden");
+    showRegisterBtn.className = "btn-primary btn-sm";
+    showLoginBtn.className = "btn-outline btn-sm";
+    document.getElementById("pinError").textContent = "";
+  });
+
+  document.getElementById("staffRegisterForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById("pinError");
+    const regBtn = document.getElementById("registerStaffBtn");
+    errorEl.textContent = "";
+
+    if (!supabaseClient) {
+      errorEl.textContent = "Cloud connection unavailable. Check internet or reload.";
+      return;
+    }
+
+    const staffId = document.getElementById("regStaffIdInput").value.trim().toUpperCase();
+    const fullName = document.getElementById("regFullNameInput").value.trim();
+    const email = document.getElementById("regEmailInput").value.trim();
+    const password = document.getElementById("regPasswordInput").value;
+
+    regBtn.disabled = true;
+    regBtn.textContent = "Verifying Staff ID...";
+
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          staff_id: staffId,
+          full_name: fullName
+        }
+      }
+    });
+
+    if (error || !data?.user) {
+      regBtn.disabled = false;
+      regBtn.textContent = "Verify ID & Activate Account";
+      const msg = error?.message || "Registration failed.";
+      errorEl.textContent = msg.includes("Database error saving new user")
+        ? "Invalid or already registered Hospital Staff ID. Contact local Hospital IT."
+        : msg;
+      return;
+    }
+
+    const loaded = await loadStaffProfile(data.user);
+    regBtn.disabled = false;
+    regBtn.textContent = "Verify ID & Activate Account";
+
+    if (!loaded) {
+      errorEl.textContent = "Account created, but staff profile could not be loaded.";
+    } else {
+      document.getElementById("staffRegisterForm").reset();
+      showToast(`Verified! Welcome ${staffProfile.full_name}`);
+    }
+  });
+
+  document.getElementById("issueStaffForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!supabaseClient || staffProfile?.role !== "admin") return;
+
+    const btn = document.getElementById("issueStaffBtn");
+    const staff_id = document.getElementById("newStaffIdInput").value.trim().toUpperCase();
+    const full_name = document.getElementById("newStaffNameInput").value.trim();
+    const hospital = staffProfile.hospital;
+    const role = document.getElementById("newStaffRoleInput").value;
+
+    btn.disabled = true;
+    btn.textContent = "Issuing ID...";
+
+    const { error } = await supabaseClient
+      .from("hospital_staff_registry")
+      .insert([{ staff_id, full_name, hospital, role }]);
+
+    btn.disabled = false;
+    btn.textContent = "+ Issue Approved Staff ID";
+
+    if (error) {
+      showToast("Error: " + error.message);
+    } else {
+      document.getElementById("issueStaffForm").reset();
+      document.getElementById("newStaffHospitalInput").value = hospital;
+      showToast(`Issued ${staff_id} for ${full_name} (${hospital})`);
+      loadIssuedStaffRegistry();
+    }
+  });
+
+  document.getElementById("lockStaffBtn").addEventListener("click", async () => {
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
+    staffProfile = null;
+    currentAuthUserId = null;
+    document.getElementById("staffDashboard").classList.add("hidden");
+    document.getElementById("staffLockCard").classList.remove("hidden");
+    showToast("Signed out of Workstation");
+  });
+
+  document.getElementById("quickScanBtn").addEventListener("click", openQrScannerModal);
+  document.getElementById("closeQrModalBtn").addEventListener("click", closeQrScannerModal);
+
