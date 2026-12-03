@@ -7,19 +7,15 @@
   <title>MediQueue GM — Hospital Queue & Slot Booking</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/style.css" />
-    <script>
-    document.write('<scr' + 'ipt src="https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="https://' + 'cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="https://' + 'cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></scr' + 'ipt>');
-  </script>
+  <script src="https://jsdelivr.net" defer></script>
+  <script src="https://jsdelivr.net" defer></script>
+  <script src="https://jsdelivr.net" defer></script>
+  <script src="/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    
-    <!-- Logo starts with download button, and button home -->
-    
-      <div class="brand">
-            <a href="/" title="Back to Home" onclick="if (window.location.pathname === '/' && !window.location.search) { switchTab('patient'); return false; }" style="display: inline-block; text-decoration: none; cursor: pointer;">
+    <div class="brand">
+      <a href="/" title="Back to Home" onclick="if (window.location.pathname === '/' && !window.location.search) { switchTab('patient'); return false; }" style="display: inline-block; text-decoration: none; cursor: pointer;">
         <div class="logo-badge" style="padding: 0; overflow: hidden; background: transparent;">
           <img src="/icon.png" alt="MediQueue GM Logo" style="width: 100%; height: 100%; object-fit: cover; border-radius: 10px;" />
         </div>
@@ -29,24 +25,22 @@
         <h1>MediQueue GM</h1>
         <p class="subtitle" id="portalSubtitle">Staggered Hospital Appointment & Triage System</p>
       </div>
-      <div style="margin-left:auto; display:flex; align-items:center; gap:10px; position:relative; z-index:99;">
+      <div style="margin-left:auto; display:flex; align-items:center; gap:8px; position:relative; z-index:99;">
         <button type="button" id="installAppBtn" class="hidden" style="background:#fff; color:#0f766e; border:none; border-radius:6px; padding:4px 10px; font-size:0.78rem; font-weight:700; cursor:pointer;">⬇ Install App</button>
         <a href="/?staff=1" id="portalSwitchLink" onclick="window.location.href=this.href; return false;" style="color:#fff; font-size:0.8rem; font-weight:600; text-decoration:underline; cursor:pointer; padding:4px 8px;">Staff Portal →</a>
         <span class="sync-badge" id="syncStatusBadge">Connecting...</span>
       </div>
     </div>
-    
-    <!-- Logo with download button end -->
-    
+
     <nav class="tabs" role="tablist" id="mainTabs">
       <button class="tab-btn active" data-tab="patient" id="tabPatient">Patient Booking</button>
       <button class="tab-btn" data-tab="ticket" id="tabTicket">My QR Pass</button>
-      <button class="tab-btn" data-tab="staff" id="tabStaff" style="display:none;">Staff Triage</button>
+      <button class="tab-btn" data-tab="staff" id="tabStaff" style="display:none;">Staff & IT Workstation</button>
     </nav>
   </header>
 
   <main class="container">
-    <!-- Live Facility Crowd Banner -->
+    <!-- Live Facility Crowd Banner (Patient Portal Only) -->
     <section class="crowd-banner" id="crowdBanner">
       <div class="crowd-top">
         <div>
@@ -72,21 +66,11 @@
         <div class="grid-2">
           <div class="field">
             <label for="hospitalSelect">Hospital</label>
-            <select id="hospitalSelect">
-              <option value="EFSTH">EFSTH (Banjul)</option>
-              <option value="KGH">Kanifing General Hospital</option>
-              <option value="SGH">Serekunda General Hospital</option>
-              <option value="BDH">Brikama District Hospital</option>
-            </select>
+            <select id="hospitalSelect"></select>
           </div>
           <div class="field">
             <label for="deptSelect">Department</label>
-            <select id="deptSelect">
-              <option value="OPD">General OPD</option>
-              <option value="MAT">Maternity & Antenatal</option>
-              <option value="PED">Pediatrics</option>
-              <option value="DEN">Dental Clinic</option>
-            </select>
+            <select id="deptSelect"></select>
           </div>
         </div>
 
@@ -108,14 +92,18 @@
 
       <div class="card">
         <div class="card-header-row">
-          <h3>2. Select 30-Min Arrival Window</h3>
-          <span class="hint">Max 4 patients / slot</span>
+          <h3>2. Select 1-Hour Arrival Window</h3>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn-outline btn-sm" id="toggleHoursBtn">Show 24h</button>
+            <span class="hint">Max 4 / slot</span>
+          </div>
         </div>
         <div class="slots-grid" id="slotsGrid"></div>
       </div>
 
       <div class="card">
         <h3>3. Patient Details</h3>
+        <p class="muted" style="margin-bottom:10px;">One active booking per patient every 24 hours to prevent queue hoarding.</p>
         <form id="bookingForm">
           <div class="grid-2">
             <div class="field">
@@ -143,37 +131,37 @@
       <div id="ticketContainer"></div>
     </section>
 
-    <!-- TAB 3: NURSE / RECEPTIONIST TRIAGE DASHBOARD -->
+    <!-- TAB 3: STAFF TRIAGE & HOSPITAL IT WORKSTATION -->
     <section class="panel" id="panel-staff">
-            <div class="card" id="staffLockCard">
+      <div class="card" id="staffLockCard">
         <div style="display:flex; gap:8px; margin-bottom:14px;">
-          <button type="button" class="btn-primary btn-sm" id="showStaffLoginBtn">Staff Sign In</button>
-          <button type="button" class="btn-outline btn-sm" id="showStaffRegisterBtn">Register with Staff ID</button>
+          <button type="button" class="btn-primary btn-sm" id="showStaffLoginBtn">Staff / IT Sign In</button>
+          <button type="button" class="btn-outline btn-sm" id="showStaffRegisterBtn">Activate Staff ID</button>
         </div>
 
-        <!-- Existing Staff Login Form -->
+        <!-- Staff / IT Sign In Form -->
         <div id="staffLoginSection">
-          <h3>Staff Triage Access</h3>
-          <p class="muted">Sign in with your verified hospital staff email and password to manage live triage.</p>
+          <h3>Hospital Workstation Sign In</h3>
+          <p class="muted">Clinical staff access patient triage; Hospital IT Admins access local staff provisioning.</p>
           <form id="staffLoginForm" style="margin-top: 12px;">
             <div class="grid-2">
               <div class="field">
-                <label for="staffEmailInput">Staff Email</label>
-                <input type="email" id="staffEmailInput" placeholder="e.g., nurse@efsth.gm" required />
+                <label for="staffEmailInput">Work Email</label>
+                <input type="email" id="staffEmailInput" placeholder="e.g., nurse@efsth.gm or admin@efsth.gm" required />
               </div>
               <div class="field">
                 <label for="staffPasswordInput">Password</label>
                 <input type="password" id="staffPasswordInput" placeholder="Enter password" required />
               </div>
             </div>
-            <button type="submit" class="btn-primary" id="unlockStaffBtn">Sign In to Dashboard</button>
+            <button type="submit" class="btn-primary" id="unlockStaffBtn">Sign In to Workstation</button>
           </form>
         </div>
 
-        <!-- New Staff Registration Form (Hospital ID Verified) -->
+        <!-- Staff Registration Form (Hospital ID Verified) -->
         <div id="staffRegisterSection" class="hidden">
-          <h3>Verify & Register Hospital Staff</h3>
-          <p class="muted">Enter your official Hospital Staff ID issued by Hospital IT to activate your account.</p>
+          <h3>Activate Pre-Approved Hospital Staff ID</h3>
+          <p class="muted">Enter the official Staff ID issued by your hospital's local IT department.</p>
           <form id="staffRegisterForm" style="margin-top: 12px;">
             <div class="grid-2">
               <div class="field">
@@ -195,70 +183,70 @@
                 <input type="password" id="regPasswordInput" minlength="6" placeholder="Create strong password" required />
               </div>
             </div>
-            <button type="submit" class="btn-primary" id="registerStaffBtn">Verify ID & Create Account</button>
+            <button type="submit" class="btn-primary" id="registerStaffBtn">Verify ID & Activate Account</button>
           </form>
         </div>
 
         <p class="error-text" id="pinError" style="margin-top: 8px;"></p>
       </div>
-
-
+          <!-- WORKSTATION CONTAINER (Renders either Clinical Triage OR Local Hospital IT Admin) -->
       <div id="staffDashboard" class="hidden">
+        <!-- Shared Workstation Header -->
         <div class="card">
           <div class="card-header-row">
             <div>
-              <span class="badge-live" id="staffRoleBadge">STAFF VERIFIED</span>
-              <h3 id="staffWelcomeTitle" style="margin-top: 4px;">Live Reception & Priority Triage</h3>
-              <p class="muted" id="staffFilterLabel">Urgent & Priority cases auto-sort to top</p>
+              <span class="badge-live" id="staffRoleBadge">VERIFIED</span>
+              <h3 id="staffWelcomeTitle" style="margin-top: 4px;">Hospital Workstation</h3>
+              <p class="muted" id="staffFilterLabel">Scoped strictly to your assigned hospital</p>
             </div>
             <div class="staff-actions-top">
-              <button class="btn-secondary btn-sm" id="quickScanBtn">Quick QR Check-In</button>
+              <button class="btn-secondary btn-sm hidden" id="quickScanBtn">📷 QR Check-In</button>
               <button class="btn-outline btn-sm" id="lockStaffBtn">Sign Out</button>
             </div>
           </div>
 
-          <div class="kpi-row">
-            <div class="kpi-box">
-              <span class="kpi-num" id="kpiTotal">0</span>
-              <span class="kpi-label">Booked</span>
+          <div id="clinicalControlsBlock" class="hidden">
+            <div class="kpi-row">
+              <div class="kpi-box">
+                <span class="kpi-num" id="kpiTotal">0</span>
+                <span class="kpi-label">Booked</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num" id="kpiUrgent" style="color:#dc2626;">0</span>
+                <span class="kpi-label">Urgent/Prio</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num" id="kpiCheckedIn">0</span>
+                <span class="kpi-label">In Triage</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num" id="kpiSeen">0</span>
+                <span class="kpi-label">Seen</span>
+              </div>
             </div>
-            <div class="kpi-box">
-              <span class="kpi-num" id="kpiUrgent" style="color:#dc2626;">0</span>
-              <span class="kpi-label">Urgent/Prio</span>
-            </div>
-            <div class="kpi-box">
-              <span class="kpi-num" id="kpiCheckedIn">0</span>
-              <span class="kpi-label">In Triage</span>
-            </div>
-            <div class="kpi-box">
-              <span class="kpi-num" id="kpiSeen">0</span>
-              <span class="kpi-label">Seen</span>
-            </div>
-          </div>
 
-          <div class="grid-2 filter-bar">
-            <select id="staffHospitalFilter" disabled title="Assigned to your staff profile">
-              <option value="EFSTH">EFSTH (Banjul)</option>
-              <option value="KGH">Kanifing General Hospital</option>
-              <option value="SGH">Serekunda General Hospital</option>
-              <option value="BDH">Brikama District Hospital</option>
-            </select>
-            <select id="staffDeptFilter">
-              <option value="ALL">All Departments</option>
-              <option value="OPD">General OPD</option>
-              <option value="MAT">Maternity & Antenatal</option>
-              <option value="PED">Pediatrics</option>
-              <option value="DEN">Dental Clinic</option>
-            </select>
+            <div class="grid-2 filter-bar">
+              <select id="staffDateFilter">
+                <option value="TODAY">Today's Queue</option>
+                <option value="ALL">All Active (14 Days)</option>
+              </select>
+              <select id="staffDeptFilter"></select>
+            </div>
           </div>
         </div>
-                  <!-- HOSPITAL IT / ADMIN PROVISIONING PANEL (Shown only when role === 'admin') -->
+
+        <!-- CLINICAL PATIENT QUEUE (Shown ONLY to Nurses & Receptionists) -->
+        <div id="clinicalQueueSection" class="hidden">
+          <div id="staffQueueList" class="queue-list"></div>
+        </div>
+
+        <!-- LOCAL HOSPITAL IT PROVISIONING PANEL (Shown ONLY to Hospital IT Admin) -->
         <div class="card hidden" id="adminProvisionCard" style="border-left: 4px solid #0f766e;">
           <div class="card-header-row">
             <div>
-              <span class="badge-live" style="background:#0f766e; color:#fff;">HOSPITAL IT ADMIN</span>
-              <h3 style="margin-top:4px;">Issue New Staff IDs & Data Governance</h3>
-              <p class="muted">Pre-approve nurses & receptionists • Patient records auto-purge 14 days post-visit</p>
+              <span class="badge-live" style="background:#0f766e; color:#fff;" id="itHospitalBadge">LOCAL HOSPITAL IT</span>
+              <h3 style="margin-top:4px;">Staff Identity & Access Governance</h3>
+              <p class="muted" id="itGovernanceNote">Provision & revoke clinical accounts strictly for your hospital • Patient clinical records remain hidden from IT</p>
             </div>
           </div>
 
@@ -275,35 +263,42 @@
             </div>
             <div class="grid-2">
               <div class="field">
-                <label for="newStaffHospitalInput">Assigned Hospital</label>
-                <select id="newStaffHospitalInput">
-                  <option value="EFSTH">EFSTH (Banjul)</option>
-                  <option value="KGH">Kanifing General Hospital</option>
-                  <option value="SGH">Serekunda General Hospital</option>
-                  <option value="BDH">Brikama District Hospital</option>
-                </select>
+                <label for="newStaffHospitalInput">Assigned Hospital (Locked to Your Facility)</label>
+                <select id="newStaffHospitalInput" disabled></select>
               </div>
               <div class="field">
-                <label for="newStaffRoleInput">Role</label>
+                <label for="newStaffRoleInput">Clinical Role</label>
                 <select id="newStaffRoleInput">
                   <option value="receptionist">Receptionist</option>
-                  <option value="nurse">Nurse</option>
-                  <option value="admin">Hospital IT Admin</option>
+                  <option value="nurse">Triage Nurse</option>
                 </select>
               </div>
             </div>
             <button type="submit" class="btn-primary btn-sm" id="issueStaffBtn">+ Issue Approved Staff ID</button>
           </form>
 
-          <div id="issuedStaffList" style="margin-top:14px; font-size:0.85rem;"></div>
+          <div id="issuedStaffList" style="margin-top:16px; font-size:0.85rem;"></div>
         </div>
-
-        <div id="staffQueueList" class="queue-list"></div>
       </div>
     </section>
   </main>
 
+  <!-- LIVE CAMERA QR SCANNER MODAL -->
+  <div id="qrScannerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
+    <div class="modal-card">
+      <div class="card-header-row">
+        <h3 id="qrModalTitle">Scan Patient QR Pass</h3>
+        <button type="button" class="btn-outline btn-sm" id="closeQrModalBtn">✕ Close</button>
+      </div>
+      <p class="muted" style="margin-bottom:10px;">Point camera at patient's QR ticket, or enter Ticket ID manually below.</p>
+      <div id="qrReaderContainer" style="width:100%; border-radius:10px; overflow:hidden; background:#0f172a; min-height:220px;"></div>
+      <form id="manualCheckInForm" style="display:flex; gap:8px; margin-top:12px;">
+        <input type="text" id="manualTicketInput" placeholder="e.g., EFSTH-OPD-103" style="text-transform:uppercase;" required />
+        <button type="submit" class="btn-primary" style="width:auto; white-space:nowrap;">Check In</button>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
-  <script src="/app.js"></script>
 </body>
 </html>
