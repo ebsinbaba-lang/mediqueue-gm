@@ -283,9 +283,39 @@ async function loadStaffProfile(user) {
   const clinicalQueue = document.getElementById("clinicalQueueSection");
   const adminCard = document.getElementById("adminProvisionCard");
 
-  if (isITAdmin) {
+    if (isITAdmin) {
     document.getElementById("staffFilterLabel").textContent =
-      window.toggleStaffAccess = async function (userId, newStatus) {
+      `Local IT Governance for ${hospitalName} • Clinical patient records are restricted`;
+    quickScanBtn.classList.add("hidden");
+    clinicalControls.classList.add("hidden");
+    clinicalQueue.classList.add("hidden");
+
+    adminCard.classList.remove("hidden");
+    document.getElementById("itHospitalBadge").textContent = `${profile.hospital} IT DEPARTMENT`;
+    document.getElementById("itGovernanceNote").textContent =
+      `Manage staff IDs & account access strictly for ${hospitalName} • Clinical triage data is hidden from IT`;
+
+    const newStaffHosp = document.getElementById("newStaffHospitalInput");
+    newStaffHosp.value = profile.hospital;
+    newStaffHosp.disabled = true;
+
+    await loadIssuedStaffRegistry();
+  } else {
+    document.getElementById("staffFilterLabel").textContent =
+      `Clinical Triage for ${hospitalName} • Urgent & Priority auto-sort to top`;
+    quickScanBtn.classList.remove("hidden");
+    clinicalControls.classList.remove("hidden");
+    clinicalQueue.classList.remove("hidden");
+    adminCard.classList.add("hidden");
+
+    renderStaffQueue();
+  }
+
+  return true;
+}
+
+window.toggleStaffAccess = async function (userId, newStatus) {
+
   if (!supabaseClient || staffProfile?.role !== "admin") return;
 
   const { error } = await supabaseClient
@@ -564,9 +594,33 @@ function findBlockingExistingBooking(phone, selectedDate) {
       };
     }
 
-    const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
+        const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
     if ((!Number.isNaN(createdMs) && nowMs - createdMs < twentyFourHoursMs) || b.date === selectedDate) {
-      async function handleBookingSubmit(e) {
+      return {
+        reason: `Only 1 booking allowed per 24 hours (existing pass: ${b.id}).`,
+        ticket: b
+      };
+    }
+  }
+
+  try {
+    const meta = JSON.parse(localStorage.getItem(LAST_BOOKING_META_KEY) || "null");
+    if (meta && meta.phone === normPhone && nowMs - meta.timestamp < twentyFourHoursMs) {
+      const existing = allBookings.find((b) => b.id === meta.id) || null;
+      if (existing && (existing.status === "Booked" || existing.status === "Checked-In" || existing.date === selectedDate)) {
+        return {
+          reason: `Only 1 booking allowed per 24 hours (existing pass: ${meta.id}).`,
+          ticket: existing
+        };
+      }
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+async function handleBookingSubmit(e) {
+
   e.preventDefault();
   if (!selectedSlot) {
     showToast("Please select a 1-hour arrival window first.");
