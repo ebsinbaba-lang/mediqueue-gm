@@ -7,10 +7,26 @@
   <title>MediQueue GM — Hospital Queue & Slot Booking</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/style.css" />
-  <script src="https://jsdelivr.net" defer></script>
-  <script src="https://jsdelivr.net" defer></script>
-  <script src="https://jsdelivr.net" defer></script>
+   <script src="https://unpkg.com"></script>
+    <script>
+    if (!window.supabase) {
+      document.write('<scr' + 'ipt src="https://jsdelivr.net"></scr' + 'ipt>');
+    }
+  </script>
+  <script src="https://unpkg.com"></script>
+  <script>
+    if (!window.QRCode) {
+      document.write('<scr' + 'ipt src="https://jsdelivr.net"></scr' + 'ipt>');
+    }
+  </script>
+  <script src="https://unpkg.com"></script>
+  <script>
+    if (!window.Html5Qrcode) {
+      document.write('<scr' + 'ipt src="https://jsdelivr.net"></scr' + 'ipt>');
+    }
+  </script>
   <script src="/app.js" defer></script>
+
 </head>
 <body>
   <header class="topbar">
