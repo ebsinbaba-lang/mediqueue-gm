@@ -1106,3 +1106,64 @@ function init() {
   document.getElementById("quickScanBtn").addEventListener("click", openQrScannerModal);
   document.getElementById("closeQrModalBtn").addEventListener("click", closeQrScannerModal);
 
+    document.getElementById("manualCheckInForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = document.getElementById("manualTicketInput").value;
+    document.getElementById("manualTicketInput").value = "";
+    processCheckInCode(val);
+  });
+
+  document.getElementById("staffDeptFilter").addEventListener("change", renderStaffQueue);
+  document.getElementById("staffDateFilter").addEventListener("change", renderStaffQueue);
+
+  applyPortalMode();
+  initDataLayer();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  const installBtn = document.getElementById("installAppBtn");
+  if (installBtn) {
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+
+    if (!isStandalone) {
+      installBtn.classList.remove("hidden");
+    }
+
+    installBtn.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === "accepted") {
+          installBtn.classList.add("hidden");
+        }
+        deferredInstallPrompt = null;
+      } else {
+        showToast("Tap your browser menu (⋮ or Share) → 'Add to Home Screen' to install.");
+      }
+    });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", init);
+
+let deferredInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const installBtn = document.getElementById("installAppBtn");
+  if (installBtn) installBtn.classList.remove("hidden");
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const installBtn = document.getElementById("installAppBtn");
+  if (installBtn) installBtn.classList.add("hidden");
+  showToast("MediQueue GM installed on your device!");
+});
+
+
