@@ -1380,4 +1380,3 @@ window.addEventListener("appinstalled", () => {
   showToast("MediQueue GM installed on your device!");
 });
 }
-
