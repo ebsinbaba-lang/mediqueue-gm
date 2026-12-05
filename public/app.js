@@ -1,10 +1,8 @@
-// =========================================================
 // SUPABASE CREDENTIALS (CONFIGURED)
-// =========================================================
-const SUPABASE_URL = "https://supabase.co";
+// ========================================================= To load my CDN on jdelivr
+const SUPABASE_URL = "https://ggmsdvicirbfodswzilf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_jnJt6-2gsHXdbMdQEEWL5w_00k4bsE1";
 // =========================================================
-
 const STORAGE_KEY = "mediqueue_gm_bookings_v2";
 const LAST_TICKET_KEY = "mediqueue_gm_last_ticket";
 const LAST_BOOKING_META_KEY = "mediqueue_gm_last_booking_meta";
@@ -271,7 +269,7 @@ async function fetchFromSupabase() {
     allBookings = data;
   }
 }
-// =========================================================
+
 // STRICT SEPARATION OF DUTIES, HOSPITAL LOCK & 2-STRIKE GUARD
 // =========================================================
 async function loadStaffProfile(user, loginContext = null) {
