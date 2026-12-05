@@ -672,7 +672,7 @@ function renderSlots() {
 
 function generateTicketId(hospital, dept) {
   const randomSuffix = Math.floor(100 + Math.random() * 899);
-  return `${hospital}-${dept}-${randomSuffix}`;
+  return hospital + "-" + dept + "-" + randomSuffix;
 }
 
 function findBlockingExistingBooking(phone, selectedDate) {
