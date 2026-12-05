@@ -1,5 +1,5 @@
 // SUPABASE CREDENTIALS (CONFIGURED)
-// ========================================================= To load my CDN on jdelivr
+// =========================================================
 const SUPABASE_URL = "https://ggmsdvicirbfodswzilf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_jnJt6-2gsHXdbMdQEEWL5w_00k4bsE1";
 // =========================================================
