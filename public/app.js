@@ -557,7 +557,7 @@ function switchTab(tabName) {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
   document.querySelectorAll(".panel").forEach((panel) => {
-    panel.classList.toggle("active", panel.id === `panel-${tabName}`);
+    panel.classList.toggle("active", panel.id === "panel-" + tabName);
   });
   if (tabName === "ticket") renderMyPass();
   if (tabName === "staff" && staffProfile && staffProfile.role !== "admin") renderStaffQueue();
