@@ -1379,4 +1379,5 @@ window.addEventListener("appinstalled", () => {
   if (installBtn) installBtn.classList.add("hidden");
   showToast("MediQueue GM installed on your device!");
 });
+}
 
