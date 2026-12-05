@@ -672,7 +672,7 @@ function renderSlots() {
 
 function generateTicketId(hospital, dept) {
   const randomSuffix = Math.floor(100 + Math.random() * 899);
-  return ${hospital}-${dept}-${randomSuffix};
+  return `${hospital}-${dept}-${randomSuffix}`;
 }
 
 function findBlockingExistingBooking(phone, selectedDate) {
@@ -685,7 +685,7 @@ function findBlockingExistingBooking(phone, selectedDate) {
 
     if (b.status === "Booked" || b.status === "Checked-In") {
       return {
-        reason: `Active appointment (${b.id} at ${HOSPITALS[b.hospital] || b.hospital}) is already ${b.status}. Complete it before booking again.`,
+        reason: "Active appointment (" + b.id + " at " + (HOSPITALS[b.hospital] || b.hospital) + ") is already " + b.status + ". Complete it before booking again.",
         ticket: b
       };
     }
@@ -693,7 +693,7 @@ function findBlockingExistingBooking(phone, selectedDate) {
     const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
     if ((!Number.isNaN(createdMs) && nowMs - createdMs < twentyFourHoursMs) || b.date === selectedDate) {
       return {
-        reason: `Only 1 booking allowed per 24 hours (existing pass: ${b.id}).`,
+        reason: "Only 1 booking allowed per 24 hours (existing pass: " + b.id + ").",
         ticket: b
       };
     }
@@ -705,7 +705,7 @@ function findBlockingExistingBooking(phone, selectedDate) {
       const existing = allBookings.find((b) => b.id === meta.id) || null;
       if (existing && (existing.status === "Booked" || existing.status === "Checked-In" || existing.date === selectedDate)) {
         return {
-          reason: `Only 1 booking allowed per 24 hours (existing pass: ${meta.id}).`,
+          reason: "Only 1 booking allowed per 24 hours (existing pass: " + meta.id + ").",
           ticket: existing
         };
       }
@@ -714,10 +714,6 @@ function findBlockingExistingBooking(phone, selectedDate) {
 
   return null;
 }
-
-async function handleBookingSubmit(e) {
-  e.preventDefault();
-  if (!selectedSlot) {
     showToast("Please select a 1-hour arrival window first.");
     return;
   }
