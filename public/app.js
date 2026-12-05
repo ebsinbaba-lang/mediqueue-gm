@@ -460,7 +460,7 @@ function switchItSubtab(tab) {
   loadIssuedStaffRegistry();
 }
 
-async function loadIssuedStaffRegistry() {
+  async function loadIssuedStaffRegistry() {
   const listEl = document.getElementById("issuedStaffList");
   if (!supabaseClient || !listEl || staffProfile?.role !== "admin") return;
 
@@ -489,17 +489,137 @@ async function loadIssuedStaffRegistry() {
   if (activeItSubtab === "audit") {
     const rows = logs || [];
     listEl.innerHTML =
-      `<strong>${escapeHtml(hospitalFullName)} — 72-Hour Rolling Security Audit Log (${rows.length}):</strong>` +
-      `<p class="muted" style="margin:4px 0 8px;">Entries automatically purge 72 hours after creation.</p>` +
+      "<strong>" + escapeHtml(hospitalFullName) + " — 72-Hour Rolling Security Audit Log (" + rows.length + "):</strong>" +
+      '<p class="muted" style="margin:4px 0 8px;">Entries automatically purge 72 hours after creation.</p>' +
       (rows.length === 0
-        ? `<p class="muted">No governance or security events logged in the past 72 hours.</p>`
+        ? '<p class="muted">No governance or security events logged in the past 72 hours.</p>'
         : rows
             .map((l) => {
               const when = new Date(l.created_at).toLocaleString();
               const isAlert = l.action.includes("BLOCK") || l.action.includes("STRIKE") || l.action.includes("WARNING");
-              return `<div style="padding:7px 0; border-bottom:1px solid #e2e8f0;">
+              const color = isAlert ? "#dc2626" : "#0f766e";
+              return (
+                '<div style="padding:7px 0; border-bottom:1px solid #e2e8f0;">' +
+                  '<span style="font-weight:700; color:' + color + ';">[' + escapeHtml(l.action) + ']</span> ' +
+                  '<strong>' + escapeHtml(l.actor_name) + '</strong> (' + escapeHtml(l.actor_role) + ') → ' + escapeHtml(l.target_name || "") +
+                  '<div class="muted" style="font-size:0.76rem;">' + escapeHtml(l.details || "") + " • " + escapeHtml(when) + '</div>' +
+                '</div>'
+              );
+            })
+            .join(""));
+    return;
+  }
 
-    async function saveNewBooking(ticket) {
+  if (activeItSubtab === "it") {
+    const itRegistry = (registry || []).filter((r) => r.role === "admin");
+    const itProfiles = (profiles || []).filter((p) => p.role === "admin");
+    const juniorCount = itProfiles.filter((p) => !p.is_main_admin).length;
+
+    let html =
+      "<strong>" + escapeHtml(hospitalFullName) + " — Authorized IT Admin Staff (1 Main + " + juniorCount + "/2 Junior):</strong>" +
+      '<p class="muted" style="margin:4px 0 8px;">Main IT Admin is protected from blocking. Only Main IT Admin can add or revoke Junior IT Staff.</p>';
+
+    html += itProfiles
+      .map((p) => {
+        const active = p.is_active !== false;
+        const safeName = escapeHtml(p.full_name).replace(/'/g, "");
+        const badge = p.is_main_admin
+          ? '<span style="background:#0f766e; color:#fff; font-size:0.68rem; font-weight:700; padding:2px 6px; border-radius:6px; margin-left:6px;">MAIN IT ADMIN (PROTECTED)</span>'
+          : '<span style="background:#e2e8f0; color:#334155; font-size:0.68rem; font-weight:700; padding:2px 6px; border-radius:6px; margin-left:6px;">JUNIOR IT STAFF</span>';
+
+        const status = active
+          ? '<span style="color:#0f766e; font-weight:600; font-size:0.78rem;">● Active</span>'
+          : '<span style="color:#dc2626; font-weight:600; font-size:0.78rem;">⛔ Blocked</span>';
+
+        const actionBtn = p.is_main_admin
+          ? '<span class="muted" style="font-size:0.75rem;">Immune</span>'
+          : isMainAdmin
+          ? active
+            ? '<button type="button" class="btn-danger btn-sm" onclick="toggleStaffAccess(\'' + p.user_id + '\', \'' + safeName + '\', false)">Revoke IT</button>'
+            : '<button type="button" class="btn-primary btn-sm" style="width:auto;" onclick="toggleStaffAccess(\'' + p.user_id + '\', \'' + safeName + '\', true)">Unblock IT</button>'
+          : '<span class="muted" style="font-size:0.75rem;">Main IT Only</span>';
+
+        return (
+          '<div style="padding:8px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
+            '<div>' +
+              '<strong>' + escapeHtml(p.full_name) + '</strong> ' + badge + '<br>' +
+              '<span class="muted" style="font-size:0.76rem;">Hospital: ' + escapeHtml(hospitalFullName) + ' • ' + status + '</span>' +
+            '</div>' +
+            actionBtn +
+          '</div>'
+        );
+      })
+      .join("");
+
+    const pendingIt = itRegistry.filter((r) => !r.is_claimed);
+    if (pendingIt.length > 0) {
+      html += '<div style="margin-top:10px;"><strong>Pending IT Staff IDs (' + pendingIt.length + '):</strong></div>' +
+        pendingIt
+          .map((r) => '<div style="padding:5px 0; border-bottom:1px solid #e2e8f0;"><strong>' + escapeHtml(r.staff_id) + '</strong> — ' + escapeHtml(r.full_name) + ' (Pending Activation)</div>')
+          .join("");
+    }
+
+    listEl.innerHTML = html;
+    return;
+  }
+
+  // Default Tab: Clinical Staff Registry (Nurses & Receptionists)
+  const clinicalRegistry = (registry || []).filter((r) => r.role !== "admin");
+  const clinicalProfiles = (profiles || []).filter((p) => p.role !== "admin");
+
+  let html =
+    "<strong>" + escapeHtml(hospitalFullName) + " — Issued Clinical Staff IDs (" + clinicalRegistry.length + "):</strong><br>" +
+    (clinicalRegistry.length === 0
+      ? '<p class="muted" style="margin-top:6px;">No Clinical Staff IDs issued for ' + escapeHtml(hospitalFullName) + ' yet.</p>'
+      : clinicalRegistry
+          .map((r) => {
+            const units = (r.assigned_units || []).map((u) => DEPARTMENTS[u] || u).join(", ");
+            const claimColor = r.is_claimed ? "#0f766e" : "#d97706";
+            const claimText = r.is_claimed ? "● Active" : "○ Pending Signup";
+            return (
+              '<div style="padding:6px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; gap:8px;">' +
+                '<div>' +
+                  '<strong>' + escapeHtml(r.staff_id) + '</strong> — ' + escapeHtml(r.full_name) + ' (' + escapeHtml(r.role) + ')<br>' +
+                  '<span class="muted" style="font-size:0.75rem;">🏥 ' + escapeHtml(hospitalFullName) + ' • Units: ' + escapeHtml(units || "All") + '</span>' +
+                '</div>' +
+                '<span style="color:' + claimColor + '; font-weight:600; white-space:nowrap;">' + claimText + '</span>' +
+              '</div>'
+            );
+          })
+          .join(""));
+
+  html += '<div style="margin-top:16px;"><strong>Active Clinical Staff Access Control (' + clinicalProfiles.length + '):</strong></div>' +
+    (clinicalProfiles.length === 0
+      ? '<p class="muted" style="margin-top:6px;">No clinical staff have activated their accounts yet.</p>'
+      : clinicalProfiles
+          .map((p) => {
+            const active = p.is_active !== false;
+            const safeName = escapeHtml(p.full_name).replace(/'/g, "");
+            const units = (p.assigned_units || []).map((u) => DEPARTMENTS[u] || u).join(", ");
+            const strikeInfo = p.unauthorized_attempts > 0 ? " • ⚠️ " + p.unauthorized_attempts + " strike(s)" : "";
+            const statusBadge = active
+              ? '<span style="color:#0f766e; font-weight:600; font-size:0.78rem;">● Active' + strikeInfo + '</span>'
+              : '<span style="color:#dc2626; font-weight:600; font-size:0.78rem;">⛔ Blocked</span>';
+
+            const btnHtml = active
+              ? '<button type="button" class="btn-danger btn-sm" onclick="toggleStaffAccess(\'' + p.user_id + '\', \'' + safeName + '\', false)">Revoke Access</button>'
+              : '<button type="button" class="btn-primary btn-sm" style="width:auto;" onclick="toggleStaffAccess(\'' + p.user_id + '\', \'' + safeName + '\', true)">Unblock Access</button>';
+
+            return (
+              '<div style="padding:8px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
+                '<div>' +
+                  '<strong>' + escapeHtml(p.full_name) + '</strong> (' + escapeHtml(p.role) + ') ' + statusBadge + '<br>' +
+                  '<span class="muted" style="font-size:0.75rem;">🏥 ' + escapeHtml(hospitalFullName) + ' • Units: ' + escapeHtml(units) + '</span>' +
+                '</div>' +
+                btnHtml +
+              '</div>'
+            );
+          })
+          .join(""));
+
+  listEl.innerHTML = html;
+}
+
   if (supabaseClient) {
     const { error } = await supabaseClient.from("bookings").insert([ticket]);
     if (error) {
