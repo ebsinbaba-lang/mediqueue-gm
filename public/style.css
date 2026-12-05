@@ -100,6 +100,14 @@ body {
   border-radius: 10px;
 }
 
+.tabs.tabs-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.tabs.tabs-1 {
+  grid-template-columns: 1fr;
+}
+
 .tab-btn {
   border: none;
   background: transparent;
@@ -265,7 +273,6 @@ input:focus, select:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
 }
-
 .slots-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -416,14 +423,114 @@ input:focus, select:focus {
 .prio-Priority { background: var(--warn-bg); color: var(--warn); }
 .prio-Routine { background: #e2e8f0; color: #475569; }
 
+/* Separated Portal Lane Buttons & IT Governance UI */
+.portal-lane-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+@media (max-width: 520px) {
+  .portal-lane-grid { grid-template-columns: 1fr; }
+}
+
+.lane-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 12px 14px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+.lane-btn:hover {
+  border-color: var(--primary);
+}
+
+.lane-btn.active {
+  border-color: var(--primary);
+  background: #f0fdfa;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.16);
+}
+
+.lane-icon {
+  font-size: 1.25rem;
+  margin-bottom: 4px;
+}
+
+.lane-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.lane-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.unit-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.unit-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.unit-check-item input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--primary);
+}
+
+.it-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.it-subtab-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+.it-subtab-btn.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
 /* Staff View */
 .hidden { display: none !important; }
 .muted { color: var(--muted); font-size: 0.83rem; }
-
-.pin-row { display: flex; gap: 8px; margin-top: 12px; }
-.pin-row input { max-width: 150px; letter-spacing: 0.25em; text-align: center; font-weight: 700; }
-.pin-row .btn-primary { width: auto; }
-.error-text { color: var(--danger); font-size: 0.82rem; margin-top: 8px; }
+.error-text { color: var(--danger); font-size: 0.82rem; font-weight: 600; margin-top: 8px; }
 .staff-actions-top { display: flex; gap: 6px; }
 
 .kpi-row {
@@ -478,6 +585,27 @@ input:focus, select:focus {
 
 .queue-btns { display: flex; flex-direction: column; gap: 5px; }
 
+/* QR Scanner Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+.modal-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+}
+
 .toast {
   position: fixed;
   bottom: 18px;
@@ -491,8 +619,7 @@ input:focus, select:focus {
   font-weight: 600;
   opacity: 0;
   transition: 0.25s;
-  z-index: 50;
+  z-index: 70;
   white-space: nowrap;
 }
-
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
