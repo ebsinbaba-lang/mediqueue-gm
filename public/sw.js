@@ -1,4 +1,4 @@
-const CACHE_NAME = "mediqueue-gm-v15";
+const CACHE_NAME = "mediqueue-gm-v16";
 const ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/manifest.json', '/icon.png'];
 
 self.addEventListener('install', (e) => {
