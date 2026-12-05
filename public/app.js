@@ -1,6 +1,7 @@
+// =========================================================
 // SUPABASE CREDENTIALS (CONFIGURED)
 // =========================================================
-const SUPABASE_URL = "https://ggmsdvicirbfodswzilf.supabase.co";
+const SUPABASE_URL = "https://supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_jnJt6-2gsHXdbMdQEEWL5w_00k4bsE1";
 // =========================================================
 
@@ -9,7 +10,6 @@ const LAST_TICKET_KEY = "mediqueue_gm_last_ticket";
 const LAST_BOOKING_META_KEY = "mediqueue_gm_last_booking_meta";
 const SLOT_CAPACITY = 4;
 
-// Single source of truth: add new hospitals or departments here in the future
 const HOSPITALS = {
   EFSTH: "EFSTH (Banjul)",
   KGH: "Kanifing General Hospital",
@@ -60,6 +60,8 @@ let staffProfile = null;
 let currentAuthUserId = null;
 let showAll24Hours = false;
 let html5QrScanner = null;
+let selectedPortalLane = "clinical"; // "clinical" | "it"
+let activeItSubtab = "clinical";     // "clinical" | "it" | "audit"
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -97,16 +99,45 @@ function populateFacilityDropdowns() {
     .join("");
 
   const hospSelect = document.getElementById("hospitalSelect");
+  const loginHospSelect = document.getElementById("loginHospitalSelect");
   const newStaffHospSelect = document.getElementById("newStaffHospitalInput");
   const deptSelect = document.getElementById("deptSelect");
-  const staffDeptFilter = document.getElementById("staffDeptFilter");
+  const unitBoxContainer = document.getElementById("unitCheckboxesContainer");
 
   if (hospSelect) hospSelect.innerHTML = hospitalOptions;
+  if (loginHospSelect) loginHospSelect.innerHTML = hospitalOptions;
   if (newStaffHospSelect) newStaffHospSelect.innerHTML = hospitalOptions;
   if (deptSelect) deptSelect.innerHTML = deptOptions;
-  if (staffDeptFilter) {
-    staffDeptFilter.innerHTML = `<option value="ALL">All Departments</option>` + deptOptions;
+
+  if (unitBoxContainer) {
+    unitBoxContainer.innerHTML = Object.entries(DEPARTMENTS)
+      .map(
+        ([code, name]) => `
+        <label class="unit-check-item">
+          <input type="checkbox" name="assignedUnit" value="${code}" checked />
+          <span>${escapeHtml(name)}</span>
+        </label>`
+      )
+      .join("");
   }
+}
+
+function populateClinicalDeptFilter(allowedUnits) {
+  const staffDeptFilter = document.getElementById("staffDeptFilter");
+  if (!staffDeptFilter) return;
+
+  const units = Array.isArray(allowedUnits) && allowedUnits.length > 0
+    ? allowedUnits
+    : Object.keys(DEPARTMENTS);
+
+  const options = units
+    .filter((code) => DEPARTMENTS[code])
+    .map((code) => `<option value="${code}">${escapeHtml(DEPARTMENTS[code])}</option>`)
+    .join("");
+
+  staffDeptFilter.innerHTML =
+    (units.length > 1 ? `<option value="ALL">All My Assigned Units (${units.length})</option>` : "") +
+    options;
 }
 
 function getSeedBookings() {
@@ -197,7 +228,7 @@ async function initDataLayer() {
 
       const { data: sessionData } = await supabaseClient.auth.getSession();
       if (sessionData?.session?.user) {
-        await loadStaffProfile(sessionData.session.user);
+        await loadStaffProfile(sessionData.session.user, null);
       }
 
       supabaseClient
@@ -240,36 +271,90 @@ async function fetchFromSupabase() {
     allBookings = data;
   }
 }
-
 // =========================================================
-// ROLE SEPARATION: NURSE/RECEPTIONIST VS. LOCAL HOSPITAL IT
+// STRICT SEPARATION OF DUTIES, HOSPITAL LOCK & 2-STRIKE GUARD
 // =========================================================
-async function loadStaffProfile(user) {
+async function loadStaffProfile(user, loginContext = null) {
   if (!supabaseClient || !user) return false;
 
   const { data: profile, error } = await supabaseClient
     .from("staff_profiles")
-    .select("user_id, full_name, hospital, role, is_active")
+    .select("user_id, full_name, hospital, role, assigned_units, is_main_admin, is_active, unauthorized_attempts, block_reason")
     .eq("user_id", user.id)
     .single();
 
-  if (error || !profile || profile.is_active === false) {
+  if (error || !profile) {
     await supabaseClient.auth.signOut();
     staffProfile = null;
     currentAuthUserId = null;
-    if (profile?.is_active === false) {
-      document.getElementById("pinError").textContent =
-        "Access blocked by your Hospital IT Department. Please contact local IT.";
-    }
+    document.getElementById("pinError").textContent =
+      "Staff profile not found. Contact your Hospital IT Department.";
     return false;
   }
 
+  // 1. Check if account is already blocked
+  if (profile.is_active === false) {
+    await supabaseClient.auth.signOut();
+    staffProfile = null;
+    currentAuthUserId = null;
+    document.getElementById("pinError").textContent =
+      "⛔ Account Blocked: Contact your Hospital IT Department to unblock your account.";
+    return false;
+  }
+
+  // 2. Enforce Strict Portal Lane & Hospital Facility Match on Login
+  if (loginContext) {
+    const isITAdmin = profile.role === "admin";
+    const expectedLane = isITAdmin ? "it" : "clinical";
+    const laneMismatch = loginContext.lane && loginContext.lane !== expectedLane;
+    const hospitalMismatch = loginContext.hospital && loginContext.hospital !== profile.hospital;
+
+    if (laneMismatch || hospitalMismatch) {
+      const reasonParts = [];
+      if (laneMismatch) {
+        reasonParts.push(
+          `Role (${profile.role}) attempted ${loginContext.lane === "it" ? "IT Admin Portal" : "Receptionist/Nurse Portal"}`
+        );
+      }
+      if (hospitalMismatch) {
+        reasonParts.push(
+          `Assigned to ${profile.hospital} but attempted login at ${loginContext.hospital}`
+        );
+      }
+      const reasonText = reasonParts.join(" | ");
+
+      const { data: strikeRes } = await supabaseClient.rpc("record_security_violation", {
+        p_reason: reasonText
+      });
+
+      await supabaseClient.auth.signOut();
+      staffProfile = null;
+      currentAuthUserId = null;
+
+      if (strikeRes?.status === "main_admin_warning") {
+        document.getElementById("pinError").textContent =
+          `⚠️ Security Notice (Main IT Admin): ${reasonText}. Event recorded in 72h Audit Log.`;
+      } else if (strikeRes?.status === "blocked") {
+        document.getElementById("pinError").textContent =
+          "⛔ ACCOUNT BLOCKED (Attempt 2 of 2): Repeated unauthorized portal/hospital access detected. Contact your Hospital IT Department to unblock.";
+      } else {
+        document.getElementById("pinError").textContent =
+          `⚠️ SECURITY WARNING (Attempt 1 of 2): ${reasonText}. A second unauthorized attempt will automatically block your account.`;
+      }
+      return false;
+    }
+  }
+
+  // 3. Authorized: Route strictly to either IT Admin Governance OR Clinical Units
   staffProfile = profile;
   currentAuthUserId = user.id;
 
   const isITAdmin = profile.role === "admin";
+  const isMainAdmin = profile.is_main_admin === true;
   const hospitalName = HOSPITALS[profile.hospital] || profile.hospital;
-  const roleLabel = isITAdmin ? "HOSPITAL IT ADMIN" : (profile.role || "nurse").toUpperCase();
+  const roleLabel = isITAdmin
+    ? (isMainAdmin ? "MAIN IT ADMIN" : "JUNIOR IT STAFF")
+    : (profile.role || "nurse").toUpperCase();
 
   document.getElementById("staffRoleBadge").textContent = `${roleLabel} • ${profile.hospital}`;
   document.getElementById("staffWelcomeTitle").textContent = `${profile.full_name} — ${hospitalName}`;
@@ -283,123 +368,140 @@ async function loadStaffProfile(user) {
   const clinicalQueue = document.getElementById("clinicalQueueSection");
   const adminCard = document.getElementById("adminProvisionCard");
 
-    if (isITAdmin) {
+  if (isITAdmin) {
     document.getElementById("staffFilterLabel").textContent =
-      `Local IT Governance for ${hospitalName} • Clinical patient records are restricted`;
+      `IT Governance for ${hospitalName} • Zero access to patient bookings or clinical records`;
     quickScanBtn.classList.add("hidden");
     clinicalControls.classList.add("hidden");
     clinicalQueue.classList.add("hidden");
 
     adminCard.classList.remove("hidden");
-    document.getElementById("itHospitalBadge").textContent = `${profile.hospital} IT DEPARTMENT`;
-    document.getElementById("itGovernanceNote").textContent =
-      `Manage staff IDs & account access strictly for ${hospitalName} • Clinical triage data is hidden from IT`;
+    document.getElementById("itHospitalBadge").textContent =
+      `${profile.hospital} • ${isMainAdmin ? "MAIN IT ADMIN (FULL AUTHORITY)" : "JUNIOR IT STAFF (CLINICAL PROVISIONING)"}`;
+    document.getElementById("itGovernanceNote").textContent = isMainAdmin
+      ? `Main IT Admin for ${hospitalName}: Manage Junior IT Staff (max 2) & Clinical Staff • Protected from blocking`
+      : `Junior IT Staff for ${hospitalName}: Add/revoke Nurses & Receptionists only • Patient data hidden`;
 
     const newStaffHosp = document.getElementById("newStaffHospitalInput");
     newStaffHosp.value = profile.hospital;
     newStaffHosp.disabled = true;
 
+    // Populate Role dropdown based on Main IT Admin vs Junior IT Staff
+    const roleSelect = document.getElementById("newStaffRoleInput");
+    roleSelect.innerHTML = isMainAdmin
+      ? `<option value="receptionist">Receptionist (Clinical)</option>
+         <option value="nurse">Triage Nurse (Clinical)</option>
+         <option value="admin">Junior IT Staff (Max 2 per Hospital)</option>`
+      : `<option value="receptionist">Receptionist (Clinical)</option>
+         <option value="nurse">Triage Nurse (Clinical)</option>`;
+
+    toggleUnitCheckboxesVisibility();
     await loadIssuedStaffRegistry();
   } else {
+    const units = Array.isArray(profile.assigned_units) && profile.assigned_units.length > 0
+      ? profile.assigned_units
+      : Object.keys(DEPARTMENTS);
+    const unitNames = units.map((u) => DEPARTMENTS[u] || u).join(", ");
+
     document.getElementById("staffFilterLabel").textContent =
-      `Clinical Triage for ${hospitalName} • Urgent & Priority auto-sort to top`;
+      `Assigned Units: ${unitNames} • Permanent profile (IT-managed)`;
     quickScanBtn.classList.remove("hidden");
     clinicalControls.classList.remove("hidden");
     clinicalQueue.classList.remove("hidden");
     adminCard.classList.add("hidden");
 
+    populateClinicalDeptFilter(units);
     renderStaffQueue();
   }
 
   return true;
 }
 
-window.toggleStaffAccess = async function (userId, newStatus) {
+function toggleUnitCheckboxesVisibility() {
+  const roleVal = document.getElementById("newStaffRoleInput")?.value;
+  const unitsField = document.getElementById("unitCheckboxesField");
+  if (!unitsField) return;
+  if (roleVal === "admin") {
+    unitsField.classList.add("hidden");
+  } else {
+    unitsField.classList.remove("hidden");
+  }
+}
 
+window.toggleStaffAccess = async function (userId, targetName, newStatus) {
   if (!supabaseClient || staffProfile?.role !== "admin") return;
+
+  const updatePayload = newStatus
+    ? { is_active: true, unauthorized_attempts: 0, block_reason: null }
+    : { is_active: false, block_reason: `Revoked by ${staffProfile.full_name}` };
 
   const { error } = await supabaseClient
     .from("staff_profiles")
-    .update({ is_active: newStatus })
+    .update(updatePayload)
     .eq("user_id", userId)
     .eq("hospital", staffProfile.hospital);
 
   if (error) {
-    showToast("Error: " + error.message);
+    showToast("Action blocked by security policy: " + error.message);
   } else {
-    showToast(newStatus ? "Staff access unblocked!" : "Staff access blocked!");
+    await supabaseClient.rpc("log_it_action", {
+      p_action: newStatus ? "UNBLOCK_STAFF" : "REVOKE_STAFF",
+      p_target: targetName,
+      p_details: newStatus ? "Access restored & strikes reset to 0" : "Account access revoked"
+    });
+    showToast(newStatus ? `${targetName} unblocked!` : `${targetName} access revoked!`);
     loadIssuedStaffRegistry();
   }
 };
+
+function switchItSubtab(tab) {
+  activeItSubtab = tab;
+  document.getElementById("tabItClinicalList")?.classList.toggle("active", tab === "clinical");
+  document.getElementById("tabItAdminList")?.classList.toggle("active", tab === "it");
+  document.getElementById("tabItAuditLog")?.classList.toggle("active", tab === "audit");
+  loadIssuedStaffRegistry();
+}
 
 async function loadIssuedStaffRegistry() {
   const listEl = document.getElementById("issuedStaffList");
   if (!supabaseClient || !listEl || staffProfile?.role !== "admin") return;
 
   const assignedHosp = staffProfile.hospital;
+  const hospitalFullName = HOSPITALS[assignedHosp] || assignedHosp;
+  const isMainAdmin = staffProfile.is_main_admin === true;
 
-  const [{ data: registry }, { data: profiles }] = await Promise.all([
+  const [{ data: registry }, { data: profiles }, { data: logs }] = await Promise.all([
     supabaseClient
       .from("hospital_staff_registry")
-      .select("staff_id, full_name, hospital, role, is_claimed")
+      .select("staff_id, full_name, hospital, role, assigned_units, is_main_admin, is_claimed")
       .eq("hospital", assignedHosp)
       .order("created_at", { ascending: false }),
     supabaseClient
       .from("staff_profiles")
-      .select("user_id, full_name, hospital, role, is_active")
+      .select("user_id, full_name, hospital, role, assigned_units, is_main_admin, is_active, unauthorized_attempts, block_reason")
+      .eq("hospital", assignedHosp),
+    supabaseClient
+      .from("audit_logs")
+      .select("actor_name, actor_role, action, target_name, details, created_at")
       .eq("hospital", assignedHosp)
+      .order("created_at", { ascending: false })
+      .limit(40)
   ]);
 
-  if (!registry) return;
+  if (activeItSubtab === "audit") {
+    const rows = logs || [];
+    listEl.innerHTML =
+      `<strong>${escapeHtml(hospitalFullName)} — 72-Hour Rolling Security Audit Log (${rows.length}):</strong>` +
+      `<p class="muted" style="margin:4px 0 8px;">Entries automatically purge 72 hours after creation.</p>` +
+      (rows.length === 0
+        ? `<p class="muted">No governance or security events logged in the past 72 hours.</p>`
+        : rows
+            .map((l) => {
+              const when = new Date(l.created_at).toLocaleString();
+              const isAlert = l.action.includes("BLOCK") || l.action.includes("STRIKE") || l.action.includes("WARNING");
+              return `<div style="padding:7px 0; border-bottom:1px solid #e2e8f0;">
 
-  let html =
-    `<strong>${HOSPITALS[assignedHosp] || assignedHosp} — Issued Staff Registry (${registry.length}):</strong><br>` +
-    (registry.length === 0
-      ? `<p class="muted" style="margin-top:6px;">No Staff IDs issued for ${assignedHosp} yet.</p>`
-      : registry
-          .map(
-            (r) =>
-              `<div style="padding:6px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; gap:8px;">
-                <span><strong>${escapeHtml(r.staff_id)}</strong> — ${escapeHtml(r.full_name)} (${escapeHtml(r.role)})</span>
-                <span style="color:${r.is_claimed ? "#0f766e" : "#d97706"}; font-weight:600; white-space:nowrap;">
-                  ${r.is_claimed ? "● Active" : "○ Pending Signup"}
-                </span>
-              </div>`
-          )
-          .join(""));
-
-  if (profiles && profiles.length > 0) {
-    html +=
-      `<div style="margin-top:16px;"><strong>${assignedHosp} Staff Account Access Control (${profiles.length}):</strong></div>` +
-      profiles
-        .map((p) => {
-          const active = p.is_active !== false;
-          const isSelf = p.user_id === currentAuthUserId;
-          const statusBadge = active
-            ? `<span style="color:#0f766e; font-weight:600; font-size:0.8rem; margin-left:6px;">● Active</span>`
-            : `<span style="color:#dc2626; font-weight:600; font-size:0.8rem; margin-left:6px;">⛔ Blocked</span>`;
-
-          return `<div style="padding:8px 0; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
-              <span><strong>${escapeHtml(p.full_name)}</strong> (${escapeHtml(p.role)})</span>
-              ${statusBadge}
-            </div>
-            ${
-              isSelf
-                ? `<span style="color:#0f766e; font-weight:600; font-size:0.8rem;">Current IT Admin</span>`
-                : active
-                ? `<button type="button" class="btn-danger btn-sm" onclick="toggleStaffAccess('${p.user_id}', false)">Block Access</button>`
-                : `<button type="button" class="btn-primary btn-sm" style="width:auto;" onclick="toggleStaffAccess('${p.user_id}', true)">Unblock Access</button>`
-            }
-          </div>`;
-        })
-        .join("");
-  }
-
-  listEl.innerHTML = html;
-}
-
-async function saveNewBooking(ticket) {
+    async function saveNewBooking(ticket) {
   if (supabaseClient) {
     const { error } = await supabaseClient.from("bookings").insert([ticket]);
     if (error) {
@@ -576,9 +678,6 @@ function generateTicketId(hospital, dept) {
   return `${hospital}-${dept}-${randomSuffix}`;
 }
 
-// =========================================================
-// ANTI-STACKING & 24-HOUR COOLDOWN GUARD
-// =========================================================
 function findBlockingExistingBooking(phone, selectedDate) {
   const normPhone = normalizePhone(phone);
   const nowMs = Date.now();
@@ -594,7 +693,7 @@ function findBlockingExistingBooking(phone, selectedDate) {
       };
     }
 
-        const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
+    const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
     if ((!Number.isNaN(createdMs) && nowMs - createdMs < twentyFourHoursMs) || b.date === selectedDate) {
       return {
         reason: `Only 1 booking allowed per 24 hours (existing pass: ${b.id}).`,
@@ -620,7 +719,6 @@ function findBlockingExistingBooking(phone, selectedDate) {
 }
 
 async function handleBookingSubmit(e) {
-
   e.preventDefault();
   if (!selectedSlot) {
     showToast("Please select a 1-hour arrival window first.");
@@ -716,145 +814,6 @@ function renderMyPass() {
 
   container.innerHTML = `
     <div class="ticket-pass">
-      <div class="ticket-top">
-        <div>
-          <div style="font-size:0.75rem; opacity:0.88;">DIGITAL QR QUEUE PASS</div>
-          <div class="ticket-code">${escapeHtml(ticket.id)}</div>
-        </div>
-        <span class="badge-live" style="background:#fff;">${escapeHtml(ticket.status).toUpperCase()}</span>
-      </div>
-
-      <div class="qr-section">
-        <div id="qrcodeBox"></div>
-        <span class="qr-caption">Show this QR code at Hospital Reception for 2-second check-in</span>
-      </div>
-
-      <div class="ticket-body">
-        <div class="ticket-row"><span class="ticket-label">Patient</span><span class="ticket-val">${escapeHtml(ticket.name)}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Triage Level</span><span class="ticket-val"><span class="prio-tag prio-${escapeHtml(ticket.priority || "Routine")}">${escapeHtml(ticket.priority || "Routine")}</span></span></div>
-        <div class="ticket-row"><span class="ticket-label">Hospital</span><span class="ticket-val">${escapeHtml(HOSPITALS[ticket.hospital])}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Department</span><span class="ticket-val">${escapeHtml(DEPARTMENTS[ticket.dept])}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Date</span><span class="ticket-val">${escapeHtml(ticket.date)}</span></div>
-        <div class="ticket-row"><span class="ticket-label">Arrival Window</span><span class="ticket-val" style="color:#0f766e;">${escapeHtml(ticket.slot)}</span></div>
-      </div>
-
-      <div class="ticket-actions">
-        <button class="btn-primary" id="copyWhatsappBtn">Copy for WhatsApp</button>
-        <button class="btn-outline" id="newBookingBtn">Back to Booking</button>
-      </div>
-    </div>
-  `;
-
-  if (window.QRCode) {
-    new QRCode(document.getElementById("qrcodeBox"), {
-      text: JSON.stringify({
-        id: ticket.id,
-        hospital: ticket.hospital,
-        dept: ticket.dept,
-        slot: ticket.slot,
-        priority: ticket.priority || "Routine"
-      }),
-      width: 136,
-      height: 136,
-      colorDark: "#0f172a",
-      colorLight: "#ffffff"
-    });
-  }
-
-  document.getElementById("copyWhatsappBtn").addEventListener("click", () => {
-    const text =
-      `*MediQueue GM — Appointment Pass*\n` +
-      `Ticket ID: *${ticket.id}* (${ticket.priority || "Routine"})\n` +
-      `Patient: ${ticket.name}\n` +
-      `Hospital: ${HOSPITALS[ticket.hospital]}\n` +
-      `Department: ${DEPARTMENTS[ticket.dept]}\n` +
-      `Date: ${ticket.date}\n` +
-      `Arrival Window: *${ticket.slot}*`;
-
-    navigator.clipboard.writeText(text).then(() => {
-      showToast("Pass copied! Ready to paste in WhatsApp.");
-    });
-  });
-
-  document.getElementById("newBookingBtn").addEventListener("click", () => switchTab("patient"));
-}
-
-function renderStaffQueue() {
-  if (!staffProfile || staffProfile.role === "admin") return;
-
-  const assignedHosp = staffProfile.hospital;
-  const deptFilter = document.getElementById("staffDeptFilter").value;
-  const dateFilter = document.getElementById("staffDateFilter").value;
-  const todayStr = getTodayISO();
-
-  const filtered = allBookings
-    .filter((b) => {
-      const matchHosp = b.hospital === assignedHosp;
-      const matchDept = deptFilter === "ALL" || b.dept === deptFilter;
-      const matchDate = dateFilter === "ALL" || b.date === todayStr;
-      return matchHosp && matchDept && matchDate;
-    })
-    .sort((a, b) => {
-      const wA = PRIORITY_WEIGHT[a.priority || "Routine"] || 3;
-      const wB = PRIORITY_WEIGHT[b.priority || "Routine"] || 3;
-      return wA - wB;
-    });
-
-  document.getElementById("kpiTotal").textContent = filtered.length;
-  document.getElementById("kpiUrgent").textContent = filtered.filter(
-    (b) => (b.priority === "Urgent" || b.priority === "Priority") && b.status !== "Seen"
-  ).length;
-  document.getElementById("kpiCheckedIn").textContent = filtered.filter((b) => b.status === "Checked-In").length;
-  document.getElementById("kpiSeen").textContent = filtered.filter((b) => b.status === "Seen").length;
-
-  const list = document.getElementById("staffQueueList");
-  if (filtered.length === 0) {
-    list.innerHTML = `<div class="card"><p class="muted">No patient bookings at ${escapeHtml(HOSPITALS[assignedHosp] || assignedHosp)} match this filter.</p></div>`;
-    return;
-  }
-
-  list.innerHTML = filtered
-    .map((item) => {
-      const prio = item.priority || "Routine";
-      const statusClass =
-        item.status === "Seen"
-          ? "status-seen"
-          : item.status === "Checked-In"
-          ? "status-checked-in"
-          : "status-booked";
-
-      return `
-        <div class="queue-item border-${escapeHtml(prio)}">
-          <div class="queue-meta">
-            <h4>${escapeHtml(item.id)} — ${escapeHtml(item.name)} <span class="prio-tag prio-${escapeHtml(prio)}">${escapeHtml(prio)}</span></h4>
-            <p>${escapeHtml(HOSPITALS[item.hospital])} • ${escapeHtml(DEPARTMENTS[item.dept])}</p>
-            <p><strong>${escapeHtml(item.slot)}</strong> (${escapeHtml(item.date)}) • ${escapeHtml(item.phone)}</p>
-            <p>Note: ${escapeHtml(item.note)}</p>
-            <span class="status-tag ${statusClass}">${escapeHtml(item.status)}</span>
-          </div>
-          <div class="queue-btns">
-            ${
-              item.status === "Booked"
-                ? `<button class="btn-secondary btn-sm" onclick="updatePatientStatus('${escapeHtml(item.id)}', 'Checked-In')">Check In</button>`
-                : ""
-            }
-            ${
-              item.status !== "Seen"
-                ? `<button class="btn-primary btn-sm" onclick="updatePatientStatus('${escapeHtml(item.id)}', 'Seen')">Mark Seen</button>`
-                : `<span class="muted" style="font-size:0.75rem;">Completed</span>`
-            }
-            ${
-              prio !== "Urgent" && item.status !== "Seen"
-                ? `<button class="btn-danger btn-sm" onclick="escalatePriority('${escapeHtml(item.id)}')">Flag Urgent</button>`
-                : ""
-            }
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-}
-
 window.updatePatientStatus = async function (id, newStatus) {
   await updateBookingRecord(id, { status: newStatus });
   refreshAllViews();
@@ -868,7 +827,7 @@ window.escalatePriority = async function (id) {
 };
 
 // =========================================================
-// LIVE CAMERA QR SCANNER + MANUAL FALLBACK
+// LIVE CAMERA QR SCANNER + MANUAL FALLBACK (UNIT-SCOPED)
 // =========================================================
 async function processCheckInCode(rawCode) {
   if (!staffProfile || staffProfile.role === "admin") return;
@@ -880,8 +839,15 @@ async function processCheckInCode(rawCode) {
     if (parsed.id) ticketId = parsed.id;
   } catch (_) {}
 
-    const match = allBookings.find(
-    (b) => b.id.toLowerCase() === ticketId.toLowerCase() && b.hospital === staffProfile.hospital
+  const allowedUnits = Array.isArray(staffProfile.assigned_units) && staffProfile.assigned_units.length > 0
+    ? staffProfile.assigned_units
+    : Object.keys(DEPARTMENTS);
+
+  const match = allBookings.find(
+    (b) =>
+      b.id.toLowerCase() === ticketId.toLowerCase() &&
+      b.hospital === staffProfile.hospital &&
+      allowedUnits.includes(b.dept)
   );
 
   if (match) {
@@ -890,7 +856,7 @@ async function processCheckInCode(rawCode) {
     await closeQrScannerModal();
     showToast(`QR Verified: ${match.name} (${match.id}) Checked In!`);
   } else {
-    showToast(`Ticket ID "${ticketId}" not found in ${staffProfile.hospital} records.`);
+    showToast(`Ticket "${ticketId}" not found in your assigned hospital/units.`);
   }
 }
 
@@ -929,6 +895,35 @@ async function closeQrScannerModal() {
   document.getElementById("qrReaderContainer").innerHTML = "";
 }
 
+function setPortalLane(lane) {
+  selectedPortalLane = lane;
+  const clinBtn = document.getElementById("selectClinicalLaneBtn");
+  const itBtn = document.getElementById("selectItLaneBtn");
+  const heading = document.getElementById("loginLaneHeading");
+  const desc = document.getElementById("loginLaneDesc");
+  const submitBtn = document.getElementById("unlockStaffBtn");
+  const emailInput = document.getElementById("staffEmailInput");
+  const errorEl = document.getElementById("pinError");
+
+  if (errorEl) errorEl.textContent = "";
+
+  if (lane === "it") {
+    clinBtn?.classList.remove("active");
+    itBtn?.classList.add("active");
+    if (heading) heading.textContent = "Hospital IT Admin Sign In";
+    if (desc) desc.textContent = "Local IT identity governance only. Zero access to patient bookings or clinical details.";
+    if (submitBtn) submitBtn.textContent = "Sign In to IT Admin Portal";
+    if (emailInput) emailInput.placeholder = "e.g., admin@efsth.gm";
+  } else {
+    itBtn?.classList.remove("active");
+    clinBtn?.classList.add("active");
+    if (heading) heading.textContent = "Receptionist / Nurse Sign In";
+    if (desc) desc.textContent = "Sign into your assigned hospital facility to view bookings for your corresponding clinical units.";
+    if (submitBtn) submitBtn.textContent = "Sign In to Receptionist / Nurse Portal";
+    if (emailInput) emailInput.placeholder = "e.g., nurse@efsth.gm";
+  }
+}
+
 function applyPortalMode() {
   const params = new URLSearchParams(window.location.search);
   const isStaffPortal = params.get("staff") === "1";
@@ -949,7 +944,7 @@ function applyPortalMode() {
     if (tabTicket) tabTicket.style.display = "none";
     if (tabStaff) tabStaff.style.display = "inline-block";
     if (crowdBanner) crowdBanner.style.display = "none";
-    if (subtitle) subtitle.textContent = "Hospital Reception, Triage & Local IT Workstation";
+    if (subtitle) subtitle.textContent = "Separated Clinical Triage & Hospital IT Portals";
     if (switchLink) {
       switchLink.href = "/";
       switchLink.textContent = "← Patient Portal";
@@ -1002,6 +997,19 @@ function init() {
 
   document.getElementById("bookingForm").addEventListener("submit", handleBookingSubmit);
 
+  // Two Portal Lane Buttons (Receptionist/Nurse vs IT Admin)
+  document.getElementById("selectClinicalLaneBtn")?.addEventListener("click", () => setPortalLane("clinical"));
+  document.getElementById("selectItLaneBtn")?.addEventListener("click", () => setPortalLane("it"));
+
+  // IT Sub-tabs (Clinical Registry vs IT Staff vs 72h Audit Log)
+  document.getElementById("tabItClinicalList")?.addEventListener("click", () => switchItSubtab("clinical"));
+  document.getElementById("tabItAdminList")?.addEventListener("click", () => switchItSubtab("it"));
+  document.getElementById("tabItAuditLog")?.addEventListener("click", () => switchItSubtab("audit"));
+
+  // Hide unit checkboxes when Main IT Admin selects Junior IT Staff role
+  document.getElementById("newStaffRoleInput")?.addEventListener("change", toggleUnitCheckboxesVisibility);
+
+  // Staff / IT Sign In Form
   document.getElementById("staffLoginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errorEl = document.getElementById("pinError");
@@ -1013,11 +1021,12 @@ function init() {
       return;
     }
 
+    const selectedHospital = document.getElementById("loginHospitalSelect").value;
     const email = document.getElementById("staffEmailInput").value.trim();
     const password = document.getElementById("staffPasswordInput").value;
 
     loginBtn.disabled = true;
-    loginBtn.textContent = "Signing In...";
+    loginBtn.textContent = "Verifying Credentials & Facility...";
 
     const { data, error } = await supabaseClient.auth.signInWithPassword({
       email,
@@ -1026,20 +1035,23 @@ function init() {
 
     if (error || !data?.user) {
       loginBtn.disabled = false;
-      loginBtn.textContent = "Sign In to Workstation";
+      setPortalLane(selectedPortalLane);
       errorEl.textContent = error?.message || "Invalid email or password.";
       return;
     }
 
-    const loaded = await loadStaffProfile(data.user);
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Sign In to Workstation";
+    const loaded = await loadStaffProfile(data.user, {
+      lane: selectedPortalLane,
+      hospital: selectedHospital
+    });
 
-    if (!loaded) {
-      errorEl.textContent = "Access blocked by your Hospital IT Department -- Please contact local IT.";
-    } else {
+    loginBtn.disabled = false;
+    setPortalLane(selectedPortalLane);
+
+    if (loaded) {
       document.getElementById("staffLoginForm").reset();
-      showToast(`Signed in as ${staffProfile.full_name}`);
+      document.getElementById("loginHospitalSelect").value = selectedHospital;
+      showToast(`Verified: ${staffProfile.full_name}`);
     }
   });
 
@@ -1066,156 +1078,5 @@ function init() {
 
   document.getElementById("staffRegisterForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const errorEl = document.getElementById("pinError");
-    const regBtn = document.getElementById("registerStaffBtn");
-    errorEl.textContent = "";
+          
 
-    if (!supabaseClient) {
-      errorEl.textContent = "Cloud connection unavailable. Check internet or reload.";
-      return;
-    }
-
-    const staffId = document.getElementById("regStaffIdInput").value.trim().toUpperCase();
-    const fullName = document.getElementById("regFullNameInput").value.trim();
-    const email = document.getElementById("regEmailInput").value.trim();
-    const password = document.getElementById("regPasswordInput").value;
-
-    regBtn.disabled = true;
-    regBtn.textContent = "Verifying Staff ID...";
-
-    const { data, error } = await supabaseClient.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          staff_id: staffId,
-          full_name: fullName
-        }
-      }
-    });
-
-    if (error || !data?.user) {
-      regBtn.disabled = false;
-      regBtn.textContent = "Verify ID & Activate Account";
-      const msg = error?.message || "Registration failed.";
-      errorEl.textContent = msg.includes("Database error saving new user")
-        ? "Invalid or already registered Hospital Staff ID. Contact local Hospital IT."
-        : msg;
-      return;
-    }
-
-    const loaded = await loadStaffProfile(data.user);
-    regBtn.disabled = false;
-    regBtn.textContent = "Verify ID & Activate Account";
-
-    if (!loaded) {
-      errorEl.textContent = "Account created, but staff profile could not be loaded.";
-    } else {
-      document.getElementById("staffRegisterForm").reset();
-      showToast(`Verified! Welcome ${staffProfile.full_name}`);
-    }
-  });
-
-  document.getElementById("issueStaffForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!supabaseClient || staffProfile?.role !== "admin") return;
-
-    const btn = document.getElementById("issueStaffBtn");
-    const staff_id = document.getElementById("newStaffIdInput").value.trim().toUpperCase();
-    const full_name = document.getElementById("newStaffNameInput").value.trim();
-    const hospital = staffProfile.hospital;
-    const role = document.getElementById("newStaffRoleInput").value;
-
-    btn.disabled = true;
-    btn.textContent = "Issuing ID...";
-
-    const { error } = await supabaseClient
-      .from("hospital_staff_registry")
-      .insert([{ staff_id, full_name, hospital, role }]);
-
-    btn.disabled = false;
-    btn.textContent = "+ Issue Approved Staff ID";
-
-    if (error) {
-      showToast("Error: " + error.message);
-    } else {
-      document.getElementById("issueStaffForm").reset();
-      document.getElementById("newStaffHospitalInput").value = hospital;
-      showToast(`Issued ${staff_id} for ${full_name} (${hospital})`);
-      loadIssuedStaffRegistry();
-    }
-  });
-
-  document.getElementById("lockStaffBtn").addEventListener("click", async () => {
-    if (supabaseClient) {
-      await supabaseClient.auth.signOut();
-    }
-    staffProfile = null;
-    currentAuthUserId = null;
-    document.getElementById("staffDashboard").classList.add("hidden");
-    document.getElementById("staffLockCard").classList.remove("hidden");
-    showToast("Signed out of Workstation");
-  });
-
-  document.getElementById("quickScanBtn").addEventListener("click", openQrScannerModal);
-  document.getElementById("closeQrModalBtn").addEventListener("click", closeQrScannerModal);
-
-    document.getElementById("manualCheckInForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const val = document.getElementById("manualTicketInput").value;
-    document.getElementById("manualTicketInput").value = "";
-    processCheckInCode(val);
-  });
-
-  document.getElementById("staffDeptFilter").addEventListener("change", renderStaffQueue);
-  document.getElementById("staffDateFilter").addEventListener("change", renderStaffQueue);
-
-  applyPortalMode();
-  initDataLayer();
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  }
-
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) {
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      window.navigator.standalone === true;
-
-    if (!isStandalone) {
-      installBtn.classList.remove("hidden");
-    }
-
-    installBtn.addEventListener("click", async () => {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        const { outcome } = await deferredInstallPrompt.userChoice;
-        if (outcome === "accepted") {
-          installBtn.classList.add("hidden");
-        }
-        deferredInstallPrompt = null;
-      } else {
-        showToast("Tap your browser menu (⋮ or Share) → 'Add to Home Screen' to install.");
-      }
-    });
-  }
-}
-
-document.addEventListener("DOMContentLoaded", init);
-
-let deferredInstallPrompt = null;
-
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.remove("hidden");
-});
-
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.add("hidden");
-  showToast("MediQueue GM installed on your device!");
-});
