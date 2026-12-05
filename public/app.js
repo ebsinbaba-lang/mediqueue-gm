@@ -1361,7 +1361,7 @@ function init() {
     });
   }
 }
-
+}
 document.addEventListener("DOMContentLoaded", init);
 
 let deferredInstallPrompt = null;
