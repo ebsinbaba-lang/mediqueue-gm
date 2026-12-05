@@ -7,10 +7,10 @@
   <title>MediQueue GM — Hospital Queue & Slot Booking</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/style.css" />
-    <script>
-    document.write('<scr' + 'ipt src="https://' + '://unpkg.com"></scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="https://' + '://unpkg.com"></scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="https://' + '://unpkg.com"></scr' + 'ipt>');
+  <script>
+    document.write('<scr' + 'ipt src="https://' + 'https://unpkg.com"></scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="https://' + 'https://unpkg.com"></scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="https://' + 'https://unpkg.com"></scr' + 'ipt>');
   </script>
   <script>
     if (!window.supabase) {
@@ -24,7 +24,6 @@
     }
   </script>
   <script src="/app.js" defer></script>
-
 </head>
 <body>
   <header class="topbar">
@@ -49,7 +48,7 @@
     <nav class="tabs" role="tablist" id="mainTabs">
       <button class="tab-btn active" data-tab="patient" id="tabPatient">Patient Booking</button>
       <button class="tab-btn" data-tab="ticket" id="tabTicket">My QR Pass</button>
-      <button class="tab-btn" data-tab="staff" id="tabStaff" style="display:none;">Staff & IT Workstation</button>
+      <button class="tab-btn" data-tab="staff" id="tabStaff" style="display:none;">Hospital Staff Portal</button>
     </nav>
   </header>
 
@@ -103,7 +102,6 @@
           </div>
         </div>
       </div>
-
       <div class="card">
         <div class="card-header-row">
           <h3>2. Select 1-Hour Arrival Window</h3>
@@ -145,37 +143,59 @@
       <div id="ticketContainer"></div>
     </section>
 
-    <!-- TAB 3: STAFF TRIAGE & HOSPITAL IT WORKSTATION -->
+    <!-- TAB 3: SEPARATED CLINICAL TRIAGE & IT ADMIN PORTALS -->
     <section class="panel" id="panel-staff">
       <div class="card" id="staffLockCard">
-        <div style="display:flex; gap:8px; margin-bottom:14px;">
-          <button type="button" class="btn-primary btn-sm" id="showStaffLoginBtn">Staff / IT Sign In</button>
-          <button type="button" class="btn-outline btn-sm" id="showStaffRegisterBtn">Activate Staff ID</button>
+        <span class="badge-live">STRICT ROLE & FACILITY GATEWAY</span>
+        <h3 style="margin-top:4px; margin-bottom:4px;">Select Your Authorized Workstation</h3>
+        <p class="muted" style="margin-bottom:12px;">Zero cross-access: Attempting an unauthorized portal or hospital issues a warning on Attempt 1 and auto-blocks on Attempt 2.</p>
+
+        <!-- TWO CLICKABLE ROLE LANE BUTTONS -->
+        <div class="portal-lane-grid">
+          <button type="button" class="lane-btn active" id="selectClinicalLaneBtn">
+            <span class="lane-icon">🩺</span>
+            <span class="lane-title">Receptionist / Nurse</span>
+            <span class="lane-sub">Patient Queue & Assigned Units</span>
+          </button>
+          <button type="button" class="lane-btn" id="selectItLaneBtn">
+            <span class="lane-icon">🛡️</span>
+            <span class="lane-title">IT Admin Portal</span>
+            <span class="lane-sub">Staff Governance (Zero Patient Data)</span>
+          </button>
+        </div>
+
+        <div style="display:flex; gap:8px; margin:14px 0;">
+          <button type="button" class="btn-primary btn-sm" id="showStaffLoginBtn">Sign In</button>
+          <button type="button" class="btn-outline btn-sm" id="showStaffRegisterBtn">Activate Issued Staff ID</button>
         </div>
 
         <!-- Staff / IT Sign In Form -->
         <div id="staffLoginSection">
-          <h3>Hospital Workstation Sign In</h3>
-          <p class="muted">Clinical staff access patient triage; Hospital IT Admins access local staff provisioning.</p>
+          <h3 id="loginLaneHeading">Receptionist / Nurse Sign In</h3>
+          <p class="muted" id="loginLaneDesc">Sign into your assigned hospital facility to view bookings for your corresponding clinical units.</p>
           <form id="staffLoginForm" style="margin-top: 12px;">
+            <div class="field">
+              <label for="loginHospitalSelect">Designated Hospital Facility</label>
+              <select id="loginHospitalSelect" required></select>
+            </div>
             <div class="grid-2">
               <div class="field">
                 <label for="staffEmailInput">Work Email</label>
-                <input type="email" id="staffEmailInput" placeholder="e.g., nurse@efsth.gm or admin@efsth.gm" required />
+                <input type="email" id="staffEmailInput" placeholder="e.g., nurse@efsth.gm" required />
               </div>
               <div class="field">
                 <label for="staffPasswordInput">Password</label>
                 <input type="password" id="staffPasswordInput" placeholder="Enter password" required />
               </div>
             </div>
-            <button type="submit" class="btn-primary" id="unlockStaffBtn">Sign In to Workstation</button>
+            <button type="submit" class="btn-primary" id="unlockStaffBtn">Sign In to Receptionist / Nurse Portal</button>
           </form>
         </div>
 
         <!-- Staff Registration Form (Hospital ID Verified) -->
         <div id="staffRegisterSection" class="hidden">
           <h3>Activate Pre-Approved Hospital Staff ID</h3>
-          <p class="muted">Enter the official Staff ID issued by your hospital's local IT department.</p>
+          <p class="muted">All facility, role, and unit assignments are locked permanently upon activation (modifiable only by Hospital IT).</p>
           <form id="staffRegisterForm" style="margin-top: 12px;">
             <div class="grid-2">
               <div class="field">
@@ -200,10 +220,9 @@
             <button type="submit" class="btn-primary" id="registerStaffBtn">Verify ID & Activate Account</button>
           </form>
         </div>
-
         <p class="error-text" id="pinError" style="margin-top: 8px;"></p>
       </div>
-          <!-- WORKSTATION CONTAINER (Renders either Clinical Triage OR Local Hospital IT Admin) -->
+            <!-- WORKSTATION CONTAINER (Renders either Clinical Triage OR Local Hospital IT Admin) -->
       <div id="staffDashboard" class="hidden">
         <!-- Shared Workstation Header -->
         <div class="card">
@@ -259,8 +278,8 @@
           <div class="card-header-row">
             <div>
               <span class="badge-live" style="background:#0f766e; color:#fff;" id="itHospitalBadge">LOCAL HOSPITAL IT</span>
-              <h3 style="margin-top:4px;">Staff Identity & Access Governance</h3>
-              <p class="muted" id="itGovernanceNote">Provision & revoke clinical accounts strictly for your hospital • Patient clinical records remain hidden from IT</p>
+              <h3 style="margin-top:4px;">IT Identity & Access Governance</h3>
+              <p class="muted" id="itGovernanceNote">Provision & revoke accounts strictly for your hospital • Zero patient data access</p>
             </div>
           </div>
 
@@ -277,21 +296,32 @@
             </div>
             <div class="grid-2">
               <div class="field">
-                <label for="newStaffHospitalInput">Assigned Hospital (Locked to Your Facility)</label>
+                <label for="newStaffHospitalInput">Assigned Hospital (Locked)</label>
                 <select id="newStaffHospitalInput" disabled></select>
               </div>
               <div class="field">
-                <label for="newStaffRoleInput">Clinical Role</label>
+                <label for="newStaffRoleInput">Assigned Role</label>
                 <select id="newStaffRoleInput">
-                  <option value="receptionist">Receptionist</option>
-                  <option value="nurse">Triage Nurse</option>
+                  <option value="receptionist">Receptionist (Clinical)</option>
+                  <option value="nurse">Triage Nurse (Clinical)</option>
                 </select>
               </div>
+            </div>
+            <div class="field" id="unitCheckboxesField">
+              <label>Corresponding Clinical Units (Permanent until changed by IT)</label>
+              <div class="unit-checkbox-grid" id="unitCheckboxesContainer"></div>
             </div>
             <button type="submit" class="btn-primary btn-sm" id="issueStaffBtn">+ Issue Approved Staff ID</button>
           </form>
 
-          <div id="issuedStaffList" style="margin-top:16px; font-size:0.85rem;"></div>
+          <!-- SEPARATE IT GOVERNANCE TABS -->
+          <div class="it-subtabs">
+            <button type="button" class="it-subtab-btn active" id="tabItClinicalList">🩺 Clinical Staff Registry</button>
+            <button type="button" class="it-subtab-btn" id="tabItAdminList">🛡️ IT Admin Staff (Max 1+2)</button>
+            <button type="button" class="it-subtab-btn" id="tabItAuditLog">📜 72h Audit Log</button>
+          </div>
+
+          <div id="issuedStaffList" style="margin-top:12px; font-size:0.85rem;"></div>
         </div>
       </div>
     </section>
@@ -312,7 +342,8 @@
       </form>
     </div>
   </div>
-
   <div class="toast" id="toast"></div>
 </body>
 </html>
+
+
