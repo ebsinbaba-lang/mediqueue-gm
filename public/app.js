@@ -790,7 +790,7 @@ function findBlockingExistingBooking(phone, selectedDate) {
     document.getElementById("dateInput").value = date;
     selectedSlot = null;
     renderSlots();
-    showToast(`Booked! Pass ${newTicket.id} synced.`);
+        showToast("Booked! Pass " + newTicket.id + " synced.");
     switchTab("ticket");
   }
 }
@@ -801,22 +801,161 @@ function renderMyPass() {
   const ticket = allBookings.find((b) => b.id === lastId) || allBookings[allBookings.length - 1];
 
   if (!ticket) {
-    container.innerHTML = `<div class="card"><p class="muted">No active appointment pass found. Book a time slot first.</p></div>`;
+    container.innerHTML = '<div class="card"><p class="muted">No active appointment pass found. Book a time slot first.</p></div>';
     return;
   }
 
-  container.innerHTML = `
-    <div class="ticket-pass">
+  const prio = escapeHtml(ticket.priority || "Routine");
+
+  container.innerHTML =
+    '<div class="ticket-pass">' +
+      '<div class="ticket-top">' +
+        '<div>' +
+          '<div style="font-size:0.75rem; opacity:0.88;">DIGITAL QR QUEUE PASS</div>' +
+          '<div class="ticket-code">' + escapeHtml(ticket.id) + '</div>' +
+        '</div>' +
+        '<span class="badge-live" style="background:#fff;">' + escapeHtml(ticket.status).toUpperCase() + '</span>' +
+      '</div>' +
+      '<div class="qr-section">' +
+        '<div id="qrcodeBox"></div>' +
+        '<span class="qr-caption">Show this QR code at Hospital Reception for 2-second check-in</span>' +
+      '</div>' +
+      '<div class="ticket-body">' +
+        '<div class="ticket-row"><span class="ticket-label">Patient</span><span class="ticket-val">' + escapeHtml(ticket.name) + '</span></div>' +
+        '<div class="ticket-row"><span class="ticket-label">Triage Level</span><span class="ticket-val"><span class="prio-tag prio-' + prio + '">' + prio + '</span></span></div>' +
+        '<div class="ticket-row"><span class="ticket-label">Hospital</span><span class="ticket-val">' + escapeHtml(HOSPITALS[ticket.hospital]) + '</span></div>' +
+        '<div class="ticket-row"><span class="ticket-label">Department</span><span class="ticket-val">' + escapeHtml(DEPARTMENTS[ticket.dept]) + '</span></div>' +
+        '<div class="ticket-row"><span class="ticket-label">Date</span><span class="ticket-val">' + escapeHtml(ticket.date) + '</span></div>' +
+        '<div class="ticket-row"><span class="ticket-label">Arrival Window</span><span class="ticket-val" style="color:#0f766e;">' + escapeHtml(ticket.slot) + '</span></div>' +
+      '</div>' +
+      '<div class="ticket-actions">' +
+        '<button class="btn-primary" id="copyWhatsappBtn">Copy for WhatsApp</button>' +
+        '<button class="btn-outline" id="newBookingBtn">Back to Booking</button>' +
+      '</div>' +
+    '</div>';
+
+  if (window.QRCode) {
+    new QRCode(document.getElementById("qrcodeBox"), {
+      text: JSON.stringify({
+        id: ticket.id,
+        hospital: ticket.hospital,
+        dept: ticket.dept,
+        slot: ticket.slot,
+        priority: ticket.priority || "Routine"
+      }),
+      width: 136,
+      height: 136,
+      colorDark: "#0f172a",
+      colorLight: "#ffffff"
+    });
+  }
+
+  document.getElementById("copyWhatsappBtn").addEventListener("click", () => {
+    const text =
+      "*MediQueue GM — Appointment Pass*\n" +
+      "Ticket ID: *" + ticket.id + "* (" + (ticket.priority || "Routine") + ")\n" +
+      "Patient: " + ticket.name + "\n" +
+      "Hospital: " + HOSPITALS[ticket.hospital] + "\n" +
+      "Department: " + DEPARTMENTS[ticket.dept] + "\n" +
+      "Date: " + ticket.date + "\n" +
+      "Arrival Window: *" + ticket.slot + "*";
+
+    navigator.clipboard.writeText(text).then(() => {
+      showToast("Pass copied! Ready to paste in WhatsApp.");
+    });
+  });
+
+  document.getElementById("newBookingBtn").addEventListener("click", () => switchTab("patient"));
+}
+
+function renderStaffQueue() {
+  if (!staffProfile || staffProfile.role === "admin") return;
+
+  const assignedHosp = staffProfile.hospital;
+  const allowedUnits = Array.isArray(staffProfile.assigned_units) && staffProfile.assigned_units.length > 0
+    ? staffProfile.assigned_units
+    : Object.keys(DEPARTMENTS);
+
+  const deptFilter = document.getElementById("staffDeptFilter").value;
+  const dateFilter = document.getElementById("staffDateFilter").value;
+  const todayStr = getTodayISO();
+
+  const filtered = allBookings
+    .filter((b) => {
+      const matchHosp = b.hospital === assignedHosp;
+      const matchAllowedUnit = allowedUnits.includes(b.dept);
+      const matchDept = deptFilter === "ALL" || b.dept === deptFilter;
+      const matchDate = dateFilter === "ALL" || b.date === todayStr;
+      return matchHosp && matchAllowedUnit && matchDept && matchDate;
+    })
+    .sort((a, b) => {
+      const wA = PRIORITY_WEIGHT[a.priority || "Routine"] || 3;
+      const wB = PRIORITY_WEIGHT[b.priority || "Routine"] || 3;
+      return wA - wB;
+    });
+
+  document.getElementById("kpiTotal").textContent = filtered.length;
+  document.getElementById("kpiUrgent").textContent = filtered.filter(
+    (b) => (b.priority === "Urgent" || b.priority === "Priority") && b.status !== "Seen"
+  ).length;
+  document.getElementById("kpiCheckedIn").textContent = filtered.filter((b) => b.status === "Checked-In").length;
+  document.getElementById("kpiSeen").textContent = filtered.filter((b) => b.status === "Seen").length;
+
+  const list = document.getElementById("staffQueueList");
+  if (filtered.length === 0) {
+    list.innerHTML =
+      '<div class="card"><p class="muted">No patient bookings in your assigned units at ' +
+      escapeHtml(HOSPITALS[assignedHosp] || assignedHosp) +
+      ' match this filter.</p></div>';
+    return;
+  }
+
+  list.innerHTML = filtered
+    .map((item) => {
+      const prio = escapeHtml(item.priority || "Routine");
+      const safeId = escapeHtml(item.id);
+      const statusClass =
+        item.status === "Seen"
+          ? "status-seen"
+          : item.status === "Checked-In"
+          ? "status-checked-in"
+          : "status-booked";
+
+      const checkInBtn = item.status === "Booked"
+        ? '<button class="btn-secondary btn-sm" onclick="updatePatientStatus(\'' + safeId + '\', \'Checked-In\')">Check In</button>'
+        : "";
+      const seenBtn = item.status !== "Seen"
+        ? '<button class="btn-primary btn-sm" onclick="updatePatientStatus(\'' + safeId + '\', \'Seen\')">Mark Seen</button>'
+        : '<span class="muted" style="font-size:0.75rem;">Completed</span>';
+      const urgentBtn = prio !== "Urgent" && item.status !== "Seen"
+        ? '<button class="btn-danger btn-sm" onclick="escalatePriority(\'' + safeId + '\')">Flag Urgent</button>'
+        : "";
+
+      return (
+        '<div class="queue-item border-' + prio + '">' +
+          '<div class="queue-meta">' +
+            '<h4>' + safeId + ' — ' + escapeHtml(item.name) + ' <span class="prio-tag prio-' + prio + '">' + prio + '</span></h4>' +
+            '<p>' + escapeHtml(HOSPITALS[item.hospital]) + ' • ' + escapeHtml(DEPARTMENTS[item.dept]) + '</p>' +
+            '<p><strong>' + escapeHtml(item.slot) + '</strong> (' + escapeHtml(item.date) + ') • ' + escapeHtml(item.phone) + '</p>' +
+            '<p>Note: ' + escapeHtml(item.note) + '</p>' +
+            '<span class="status-tag ' + statusClass + '">' + escapeHtml(item.status) + '</span>' +
+          '</div>' +
+          '<div class="queue-btns">' + checkInBtn + seenBtn + urgentBtn + '</div>' +
+        '</div>'
+      );
+    })
+    .join("");
+}
 window.updatePatientStatus = async function (id, newStatus) {
   await updateBookingRecord(id, { status: newStatus });
   refreshAllViews();
-  showToast(`${id} marked as ${newStatus}`);
+  showToast(id + " marked as " + newStatus);
 };
 
 window.escalatePriority = async function (id) {
   await updateBookingRecord(id, { priority: "Urgent" });
   refreshAllViews();
-  showToast(`${id} escalated to URGENT priority!`);
+  showToast(id + " escalated to URGENT priority!");
 };
 
 // =========================================================
@@ -847,9 +986,9 @@ async function processCheckInCode(rawCode) {
     await updateBookingRecord(match.id, { status: "Checked-In" });
     refreshAllViews();
     await closeQrScannerModal();
-    showToast(`QR Verified: ${match.name} (${match.id}) Checked In!`);
+    showToast("QR Verified: " + match.name + " (" + match.id + ") Checked In!");
   } else {
-    showToast(`Ticket "${ticketId}" not found in your assigned hospital/units.`);
+    showToast('Ticket "' + ticketId + '" not found in your assigned hospital/units.');
   }
 }
 
@@ -870,7 +1009,7 @@ async function openQrScannerModal() {
       );
     } catch (_) {
       document.getElementById("qrReaderContainer").innerHTML =
-        `<p style="color:#fff; padding:24px; text-align:center; font-size:0.84rem;">Camera unavailable or permission denied. Enter the Ticket ID manually below.</p>`;
+        '<p style="color:#fff; padding:24px; text-align:center; font-size:0.84rem;">Camera unavailable or permission denied. Enter the Ticket ID manually below.</p>';
     }
   }
 }
@@ -990,19 +1129,15 @@ function init() {
 
   document.getElementById("bookingForm").addEventListener("submit", handleBookingSubmit);
 
-  // Two Portal Lane Buttons (Receptionist/Nurse vs IT Admin)
   document.getElementById("selectClinicalLaneBtn")?.addEventListener("click", () => setPortalLane("clinical"));
   document.getElementById("selectItLaneBtn")?.addEventListener("click", () => setPortalLane("it"));
 
-  // IT Sub-tabs (Clinical Registry vs IT Staff vs 72h Audit Log)
   document.getElementById("tabItClinicalList")?.addEventListener("click", () => switchItSubtab("clinical"));
   document.getElementById("tabItAdminList")?.addEventListener("click", () => switchItSubtab("it"));
   document.getElementById("tabItAuditLog")?.addEventListener("click", () => switchItSubtab("audit"));
 
-  // Hide unit checkboxes when Main IT Admin selects Junior IT Staff role
   document.getElementById("newStaffRoleInput")?.addEventListener("change", toggleUnitCheckboxesVisibility);
 
-  // Staff / IT Sign In Form
   document.getElementById("staffLoginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errorEl = document.getElementById("pinError");
@@ -1044,7 +1179,7 @@ function init() {
     if (loaded) {
       document.getElementById("staffLoginForm").reset();
       document.getElementById("loginHospitalSelect").value = selectedHospital;
-      showToast(`Verified: ${staffProfile.full_name}`);
+      showToast("Verified: " + staffProfile.full_name);
     }
   });
 
@@ -1071,5 +1206,8 @@ function init() {
 
   document.getElementById("staffRegisterForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-          
+    const errorEl = document.getElementById("pinError");
+    const regBtn = document.getElementById("registerStaffBtn");
+    errorEl.textContent = "";
 
+    if (!supabaseClient) {
