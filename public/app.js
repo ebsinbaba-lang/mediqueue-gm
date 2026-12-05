@@ -583,14 +583,14 @@ function updateCrowdBanner() {
   const pct = totalCap > 0 ? Math.min(100, Math.round((count / totalCap) * 100)) : 0;
 
   document.getElementById("bannerHospitalName").textContent = HOSPITALS[hospital];
-  document.getElementById("bannerDeptName").textContent = `${DEPARTMENTS[dept]} • ${date}`;
-  document.getElementById("crowdCountText").textContent = `${count} / ${totalCap} daily slots booked`;
+  document.getElementById("bannerDeptName").textContent = DEPARTMENTS[dept] + " • " + date;
+  document.getElementById("crowdCountText").textContent = count + " / " + totalCap + " daily slots booked";
 
   const fill = document.getElementById("crowdMeterFill");
   const pill = document.getElementById("crowdLevelBadge");
   const waitText = document.getElementById("crowdWaitText");
 
-  fill.style.width = `${Math.max(8, pct)}%`;
+  fill.style.width = Math.max(8, pct) + "%";
 
   if (pct < 45) {
     pill.textContent = "Low Crowd";
