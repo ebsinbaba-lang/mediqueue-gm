@@ -640,7 +640,7 @@ function renderSlots() {
     btn.disabled = isPastToday;
 
     let capClass = "cap-open";
-    let capText = `${left} spots left`;
+    let capText = left + " spots left";
     if (isPastToday) {
       capClass = "cap-full";
       capText = "Passed — Closed";
@@ -653,10 +653,9 @@ function renderSlots() {
       capText = "1 spot left";
     }
 
-    btn.innerHTML = `
-      <span class="slot-time">${slot}</span>
-      <span class="slot-cap ${capClass}">${capText}</span>
-    `;
+    btn.innerHTML =
+      '<span class="slot-time">' + slot + '</span>' +
+      '<span class="slot-cap ' + capClass + '">' + capText + '</span>';
 
     btn.addEventListener("click", () => {
       if (isFull) {
