@@ -1211,3 +1211,172 @@ function init() {
     errorEl.textContent = "";
 
     if (!supabaseClient) {
+          errorEl.textContent = "Cloud connection unavailable. Check internet or reload.";
+      return;
+    }
+
+    const staffId = document.getElementById("regStaffIdInput").value.trim().toUpperCase();
+    const fullName = document.getElementById("regFullNameInput").value.trim();
+    const email = document.getElementById("regEmailInput").value.trim();
+    const password = document.getElementById("regPasswordInput").value;
+
+    regBtn.disabled = true;
+    regBtn.textContent = "Verifying Staff ID...";
+
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          staff_id: staffId,
+          full_name: fullName
+        }
+      }
+    });
+
+    if (error || !data?.user) {
+      regBtn.disabled = false;
+      regBtn.textContent = "Verify ID & Activate Account";
+      const msg = error?.message || "Registration failed.";
+      errorEl.textContent = msg.includes("Database error saving new user")
+        ? "Invalid or already registered Hospital Staff ID. Contact local Hospital IT."
+        : msg;
+      return;
+    }
+
+    const loaded = await loadStaffProfile(data.user, {
+      lane: selectedPortalLane,
+      hospital: null
+    });
+    regBtn.disabled = false;
+    regBtn.textContent = "Verify ID & Activate Account";
+
+    if (loaded) {
+      document.getElementById("staffRegisterForm").reset();
+      showToast("Verified! Welcome " + staffProfile.full_name);
+    }
+  });
+
+  document.getElementById("issueStaffForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!supabaseClient || staffProfile?.role !== "admin") return;
+
+    const btn = document.getElementById("issueStaffBtn");
+    const staff_id = document.getElementById("newStaffIdInput").value.trim().toUpperCase();
+    const full_name = document.getElementById("newStaffNameInput").value.trim();
+    const hospital = staffProfile.hospital;
+    const role = document.getElementById("newStaffRoleInput").value;
+
+    const checkedUnits = Array.from(
+      document.querySelectorAll('input[name="assignedUnit"]:checked')
+    ).map((cb) => cb.value);
+
+    if (role !== "admin" && checkedUnits.length === 0) {
+      showToast("Select at least one clinical unit for this staff member.");
+      return;
+    }
+
+    const assigned_units = role === "admin" ? new Array() : checkedUnits;
+
+    btn.disabled = true;
+    btn.textContent = "Issuing ID...";
+
+    const { error } = await supabaseClient
+      .from("hospital_staff_registry")
+      .insert([{ staff_id, full_name, hospital, role, assigned_units, is_main_admin: false }]);
+
+    btn.disabled = false;
+    btn.textContent = "+ Issue Approved Staff ID";
+
+    if (error) {
+      showToast("Error: " + error.message);
+    } else {
+      await supabaseClient.rpc("log_it_action", {
+        p_action: "ISSUE_STAFF_ID",
+        p_target: staff_id + " (" + full_name + ")",
+        p_details: "Role: " + role + " | Units: " + (assigned_units.join(", ") || "IT Only")
+      });
+
+      document.getElementById("issueStaffForm").reset();
+      document.getElementById("newStaffHospitalInput").value = hospital;
+      document.querySelectorAll('input[name="assignedUnit"]').forEach((cb) => (cb.checked = true));
+      toggleUnitCheckboxesVisibility();
+      showToast("Issued " + staff_id + " for " + full_name + " (" + hospital + ")");
+      loadIssuedStaffRegistry();
+    }
+  });
+
+  document.getElementById("lockStaffBtn").addEventListener("click", async () => {
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
+    staffProfile = null;
+    currentAuthUserId = null;
+    document.getElementById("staffDashboard").classList.add("hidden");
+    document.getElementById("staffLockCard").classList.remove("hidden");
+    showToast("Signed out of Workstation");
+  });
+
+  document.getElementById("quickScanBtn").addEventListener("click", openQrScannerModal);
+  document.getElementById("closeQrModalBtn").addEventListener("click", closeQrScannerModal);
+
+  document.getElementById("manualCheckInForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = document.getElementById("manualTicketInput").value;
+    document.getElementById("manualTicketInput").value = "";
+    processCheckInCode(val);
+  });
+
+  document.getElementById("staffDeptFilter").addEventListener("change", renderStaffQueue);
+  document.getElementById("staffDateFilter").addEventListener("change", renderStaffQueue);
+
+  applyPortalMode();
+  initDataLayer();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  const installBtn = document.getElementById("installAppBtn");
+  if (installBtn) {
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+
+    if (!isStandalone) {
+      installBtn.classList.remove("hidden");
+    }
+
+    installBtn.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === "accepted") {
+          installBtn.classList.add("hidden");
+        }
+        deferredInstallPrompt = null;
+      } else {
+        showToast("Tap your browser menu (⋮ or Share) → 'Add to Home Screen' to install.");
+      }
+    });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", init);
+
+let deferredInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const installBtn = document.getElementById("installAppBtn");
+  if (installBtn) installBtn.classList.remove("hidden");
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const installBtn = document.getElementById("installAppBtn");
+  if (installBtn) installBtn.classList.add("hidden");
+  showToast("MediQueue GM installed on your device!");
+});
+
