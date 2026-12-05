@@ -1361,7 +1361,7 @@ function init() {
     });
   }
 }
-}
+
 document.addEventListener("DOMContentLoaded", init);
 
 let deferredInstallPrompt = null;
@@ -1379,4 +1379,3 @@ window.addEventListener("appinstalled", () => {
   if (installBtn) installBtn.classList.add("hidden");
   showToast("MediQueue GM installed on your device!");
 });
-}
