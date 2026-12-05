@@ -834,7 +834,10 @@ function findBlockingExistingBooking(phone, selectedDate) {
 
   return null;
 }
-    showToast("Please select a 1-hour arrival window first.");
+  async function handleBookingSubmit(e) {
+  e.preventDefault();
+  if (!selectedSlot) {
+showToast("Please select a 1-hour arrival window first.");
     return;
   }
 
