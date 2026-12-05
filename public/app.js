@@ -619,7 +619,7 @@ function switchItSubtab(tab) {
 
   listEl.innerHTML = html;
 }
-
+  async function saveNewBooking(ticket) {
   if (supabaseClient) {
     const { error } = await supabaseClient.from("bookings").insert([ticket]);
     if (error) {
