@@ -1204,6 +1204,20 @@ function applyPortalMode() {
       switchLink.href = "/";
       switchLink.textContent = "← Patient Portal";
     }
+    // 1. Hide the warning text under "Select Your Authorized Workstation"
+    const lockCard = document.getElementById("staffLockCard");
+    const warningText = lockCard?.querySelector(":scope > p.muted");
+    if (warningText) warningText.style.display = "none";
+
+    // 2. Move "Sign In" and "Activate Issued Staff ID" right under "Hospital Staff Portal"
+    const loginBtn = document.getElementById("showStaffLoginBtn");
+    const toggleRow = loginBtn?.parentElement;
+    const container = document.querySelector("main.container");
+    if (toggleRow && container) {
+      toggleRow.classList.add("staff-top-toggle-row");
+      container.insertBefore(toggleRow, container.firstChild);
+    }
+
     switchTab("staff");
   } else {
     if (mainTabs) {
