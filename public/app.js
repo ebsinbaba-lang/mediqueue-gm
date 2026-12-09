@@ -921,10 +921,28 @@ showToast("Please select a 1-hour arrival window first.");
 function renderMyPass() {
   const container = document.getElementById("ticketContainer");
   const lastId = localStorage.getItem(LAST_TICKET_KEY);
-  const ticket = allBookings.find((b) => b.id === lastId) || allBookings[allBookings.length - 1];
+  const ticket = lastId ? allBookings.find((b) => b.id === lastId) : null;
 
   if (!ticket) {
-    container.innerHTML = '<div class="card"><p class="muted">No active appointment pass found. Book a time slot first.</p></div>';
+    container.innerHTML =
+      '<div class="card">' +
+        '<p class="muted" style="margin-bottom:12px;">No active appointment pass found. Book a time slot first.</p>' +
+        '<button class="btn-primary" onclick="switchTab(\'patient\')">Book New Appointment</button>' +
+      '</div>';
+    return;
+  }
+
+  // Once marked "Seen", remove the QR code so the patient can book a fresh visit
+  if (ticket.status === "Seen") {
+    localStorage.removeItem(LAST_TICKET_KEY);
+    localStorage.removeItem(LAST_BOOKING_META_KEY);
+    container.innerHTML =
+      '<div class="card" style="text-align:center; padding:24px 18px;">' +
+        '<span class="badge-live" style="background:#dcfce7; color:#15803d;">VISIT COMPLETED</span>' +
+        '<h3 style="margin-top:8px;">Consultation Completed</h3>' +
+        '<p class="muted" style="margin:6px 0 16px;">Your previous QR pass (' + escapeHtml(ticket.id) + ') has expired now that you have been seen. You can obtain a new QR pass for your next visit.</p>' +
+        '<button class="btn-primary" onclick="switchTab(\'patient\')">Obtain New QR Pass</button>' +
+      '</div>';
     return;
   }
 
