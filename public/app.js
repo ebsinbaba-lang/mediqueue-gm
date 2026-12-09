@@ -1426,9 +1426,10 @@ function init() {
     const btn = document.getElementById("issueStaffBtn");
     const staff_id = document.getElementById("newStaffIdInput").value.trim().toUpperCase();
     const full_name = document.getElementById("newStaffNameInput").value.trim();
-    const hospital = staffProfile.hospital;
+    const hospital = staffProfile.is_main_admin
+      ? document.getElementById("newStaffHospitalInput").value
+      : staffProfile.hospital;
     const role = document.getElementById("newStaffRoleInput").value;
-
     const checkedUnits = Array.from(
       document.querySelectorAll('input[name="assignedUnit"]:checked')
     ).map((cb) => cb.value);
