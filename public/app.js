@@ -382,7 +382,14 @@ async function loadStaffProfile(user, loginContext = null) {
 
     const newStaffHosp = document.getElementById("newStaffHospitalInput");
     newStaffHosp.value = profile.hospital;
-    newStaffHosp.disabled = true;
+    newStaffHosp.disabled = !isMainAdmin; // Completely unlocked for Main IT Admin
+
+    // Change the label so it doesn't say "(Locked)" anymore for Main IT Admin
+    
+    const hospLabel = document.querySelector('label[for="newStaffHospitalInput"]');
+    if (hospLabel) {
+      hospLabel.textContent = isMainAdmin ? "Assigned Hospital" : "Assigned Hospital (Locked)";
+    }
 
     // Populate Role dropdown based on Main IT Admin vs Junior IT Staff
     const roleSelect = document.getElementById("newStaffRoleInput");
