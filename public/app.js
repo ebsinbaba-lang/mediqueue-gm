@@ -1474,11 +1474,12 @@ function init() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
 
-  const installBtn = document.getElementById("installAppBtn");
+   const installBtn = document.getElementById("installAppBtn");
   if (installBtn) {
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
-      window.navigator.standalone === true;
+      window.navigator.standalone === true ||
+      localStorage.getItem("mediqueue_app_installed") === "1";
 
     if (!isStandalone) {
       installBtn.classList.remove("hidden");
@@ -1489,10 +1490,13 @@ function init() {
         deferredInstallPrompt.prompt();
         const { outcome } = await deferredInstallPrompt.userChoice;
         if (outcome === "accepted") {
+          localStorage.setItem("mediqueue_app_installed", "1");
           installBtn.classList.add("hidden");
         }
         deferredInstallPrompt = null;
       } else {
+        localStorage.setItem("mediqueue_app_installed", "1");
+        installBtn.classList.add("hidden");
         showToast("Tap your browser menu (⋮ or Share) → 'Add to Home Screen' to install.");
       }
     });
@@ -1507,11 +1511,14 @@ window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
   const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.remove("hidden");
+  if (installBtn && localStorage.getItem("mediqueue_app_installed") !== "1") {
+    installBtn.classList.remove("hidden");
+  }
 });
 
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
+  localStorage.setItem("mediqueue_app_installed", "1");
   const installBtn = document.getElementById("installAppBtn");
   if (installBtn) installBtn.classList.add("hidden");
   showToast("MediQueue GM installed on your device!");
