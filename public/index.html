@@ -107,7 +107,7 @@
         <div class="card-header-row">
           <h3>2. Select 1-Hour Arrival Window</h3>
           <div style="display:flex; align-items:center; gap:6px;">
-            <button type="button" class="btn-outline btn-sm" id="toggleHoursBtn">Show 24h</button>
+            <button type="button" class="btn-outline btn-sm" id="toggleHoursBtn">Clinic Hours (8am–6pm)</button>
             <span class="hint">Max 4 / slot</span>
           </div>
         </div>
@@ -270,9 +270,41 @@
         </div>
 
         <!-- CLINICAL PATIENT QUEUE (Shown ONLY to Nurses & Receptionists) -->
-        <div id="clinicalQueueSection" class="hidden">
-          <div id="staffQueueList" class="queue-list"></div>
-        </div>
+     <div id="clinicalQueueSection" class="hidden">
+     <!-- RECEPTIONIST / NURSE HOLIDAY & SHIFT HOURS CONTROL -->
+     <details class="card" id="scheduleControlCard" style="margin-bottom:14px; border-left:4px solid #0f766e;">
+       <summary style="cursor:pointer; font-weight:700; color:#0f766e; list-style:none; display:flex; justify-content:space-between; align-items:center;">
+         <span>🗓️ Holiday &amp; Shift Hours Control (Close / Open Slots)</span>
+         <span style="font-size:0.78rem; color:#64748b;">▼ Manage</span>
+       </summary>
+       <div style="margin-top:12px;">
+         <p class="muted" style="margin-bottom:10px;">
+           Control booking hours for Public Holidays, Eid, Christmas, or reduced staffing in your assigned units.
+         </p>
+         <div class="grid-2">
+           <div class="field">
+             <label for="closureDeptSelect">Clinical Unit</label>
+             <select id="closureDeptSelect"></select>
+           </div>
+           <div class="field">
+             <label for="closureDateInput">Select Date</label>
+             <input type="date" id="closureDateInput" />
+           </div>
+         </div>
+         <div class="field">
+           <label for="closureReasonInput">Holiday / Shift Note (Shown to Patients)</label>
+           <input type="text" id="closureReasonInput" placeholder="e.g., Public Holiday / Eid — Emergency Only" />
+         </div>
+         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+           <button type="button" class="btn-danger btn-sm" id="closeFullDayBtn">⛔ Close Full Day (24h)</button>
+           <button type="button" class="btn-secondary btn-sm" id="reopenFullDayBtn">✅ Reopen Full Day (24h)</button>
+         </div>
+         <label style="display:block; margin-bottom:6px;">Tap any 1-hour slot below to toggle Open / Closed:</label>
+         <div class="slots-grid" id="staffClosureSlotsGrid"></div>
+       </div>
+     </details>
+     <div id="staffQueueList" class="queue-list"></div>
+     </div>
 
         <!-- LOCAL HOSPITAL IT PROVISIONING PANEL (Shown ONLY to Hospital IT Admin) -->
         <div class="card hidden" id="adminProvisionCard" style="border-left: 4px solid #0f766e;">
