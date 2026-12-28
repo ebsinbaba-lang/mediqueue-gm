@@ -568,7 +568,7 @@ function switchItSubtab(tab) {
 
     listEl.innerHTML = html;
     return;
-  }
+  } 
 
   // Default Tab: Clinical Staff Registry (Nurses & Receptionists)
   const clinicalRegistry = (registry || []).filter((r) => r.role !== "admin");
