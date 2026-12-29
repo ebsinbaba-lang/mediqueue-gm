@@ -56,7 +56,9 @@ let allBookings = [];
 let selectedSlot = null;
 let staffProfile = null;
 let currentAuthUserId = null;
-let showAll24Hours = false;
+const CLOSURES_STORAGE_KEY = "mediqueue_gm_closures_v1";
+let allClosures = [];
+let showAll24Hours = true;
 let html5QrScanner = null;
 let selectedPortalLane = "clinical"; // "clinical" | "it"
 let activeItSubtab = "clinical";     // "clinical" | "it" | "audit"
@@ -222,7 +224,7 @@ async function initDataLayer() {
     try {
       supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       setSyncBadge(true);
-      await fetchFromSupabase();
+          await Promise.all([fetchFromSupabase(), fetchClosures()]);
 
       const { data: sessionData } = await supabaseClient.auth.getSession();
       if (sessionData?.session?.user) {
@@ -239,7 +241,16 @@ async function initDataLayer() {
             refreshAllViews();
           }
         )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "slot_closures" },
+          async () => {
+            await fetchClosures();
+            refreshAllViews();
+          }
+        )
         .subscribe();
+
     } catch (err) {
       console.error("Supabase connection error:", err);
       fallbackToLocal();
@@ -255,6 +266,47 @@ function fallbackToLocal() {
   const raw = localStorage.getItem(STORAGE_KEY);
   allBookings = raw ? JSON.parse(raw) : getSeedBookings();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(allBookings));
+  const rawClosures = localStorage.getItem(CLOSURES_STORAGE_KEY);
+  allClosures = rawClosures ? JSON.parse(rawClosures) : [];
+}
+
+async function fetchClosures() {
+  const localRaw = localStorage.getItem(CLOSURES_STORAGE_KEY);
+  const localList = localRaw ? JSON.parse(localRaw) : [];
+
+  if (!supabaseClient) {
+    allClosures = localList;
+    return;
+  }
+
+  try {
+    const today = getTodayISO();
+    const { data, error } = await supabaseClient
+      .from("slot_closures")
+      .select("*")
+      .gte("date", today);
+
+    if (!error && Array.isArray(data)) {
+      allClosures = data;
+      localStorage.setItem(CLOSURES_STORAGE_KEY, JSON.stringify(data));
+    } else {
+      allClosures = localList;
+    }
+  } catch (_) {
+    allClosures = localList;
+  }
+}
+
+function getSlotClosure(hospital, dept, date, slotLabel) {
+  return (
+    allClosures.find(
+      (c) =>
+        c.hospital === hospital &&
+        c.dept === dept &&
+        c.date === date &&
+        (c.slot === "ALL_DAY" || c.slot === slotLabel)
+    ) || null
+  );
 }
 
 async function fetchFromSupabase() {
@@ -416,6 +468,7 @@ async function loadStaffProfile(user, loginContext = null) {
     adminCard.classList.add("hidden");
 
     populateClinicalDeptFilter(units);
+    initStaffClosureControls(units);
     renderStaffQueue();
   }
 
@@ -666,6 +719,7 @@ function refreshAllViews() {
     renderMyPass();
   }
   if (staffProfile && staffProfile.role !== "admin") {
+    renderStaffClosureGrid();
     renderStaffQueue();
   }
 }
@@ -703,7 +757,10 @@ function updateCrowdBanner() {
       visibleLabels.has(b.slot)
   );
 
-  const totalCap = visibleSlots.length * SLOT_CAPACITY;
+  const openSlotsCount = visibleSlots.filter(
+    (s) => !getSlotClosure(hospital, dept, date, s.label)
+  ).length;
+  const totalCap = openSlotsCount * SLOT_CAPACITY;
   const count = filtered.length;
   const pct = totalCap > 0 ? Math.min(100, Math.round((count / totalCap) * 100)) : 0;
 
@@ -750,25 +807,30 @@ function renderSlots() {
   const currentHour = new Date().getHours();
   const slotsToRender = getVisibleTimeSlots();
 
-  slotsToRender.forEach((slotObj) => {
+    slotsToRender.forEach((slotObj) => {
     const slot = slotObj.label;
     const isPastToday = date === todayStr && currentHour >= slotObj.endHour;
+    const closure = getSlotClosure(hospital, dept, date, slot);
     const taken = filtered.filter((b) => b.slot === slot).length;
     const left = SLOT_CAPACITY - taken;
     const isFull = left <= 0;
 
-    if (selectedSlot === slot && (isPastToday || isFull)) selectedSlot = null;
+    if (selectedSlot === slot && (isPastToday || isFull || closure)) selectedSlot = null;
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "slot-btn" + (selectedSlot === slot ? " selected" : "");
-    btn.disabled = isPastToday;
+    btn.disabled = isPastToday || Boolean(closure);
 
     let capClass = "cap-open";
     let capText = left + " spots left";
     if (isPastToday) {
       capClass = "cap-full";
       capText = "Passed — Closed";
+    } else if (closure) {
+      capClass = "cap-full";
+      capText = closure.reason ? escapeHtml(closure.reason) : "Closed — Holiday";
+      btn.style.opacity = "0.65";
     } else if (isFull) {
       capClass = "cap-full";
       capText = "No slot available";
@@ -783,6 +845,10 @@ function renderSlots() {
       '<span class="slot-cap ' + capClass + '">' + capText + '</span>';
 
     btn.addEventListener("click", () => {
+      if (closure) {
+        showToast("This window is closed (" + (closure.reason || "Holiday / Staff Away") + ").");
+        return;
+      }
       if (isFull) {
         showToast("No slot available for this hour. Please choose another time.");
         return;
@@ -816,7 +882,6 @@ function findBlockingExistingBooking(phone, selectedDate) {
         ticket: b
       };
     }
-
     const createdMs = b.created_at ? Date.parse(b.created_at) : NaN;
     if ((!Number.isNaN(createdMs) && nowMs - createdMs < twentyFourHoursMs) || b.date === selectedDate) {
       return {
@@ -860,9 +925,23 @@ showToast("Please select a 1-hour arrival window first.");
   const phone = document.getElementById("patientPhone").value.trim();
   const note = document.getElementById("visitNote").value.trim();
 
-  if (supabaseClient) await fetchFromSupabase();
+  if (supabaseClient) {
+    await Promise.all([fetchFromSupabase(), fetchClosures()]);
+  }
+
+  const activeClosure = getSlotClosure(hospital, dept, date, selectedSlot);
+  if (activeClosure) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Confirm Staggered Slot & Generate QR Pass";
+    showToast("Selected window was closed by hospital reception: " + (activeClosure.reason || "Holiday / Staff Away"));
+    selectedSlot = null;
+    renderSlots();
+    return;
+  }
 
   const conflict = findBlockingExistingBooking(phone, date);
+
+  
   if (conflict) {
     submitBtn.disabled = false;
     submitBtn.textContent = "Confirm Staggered Slot & Generate QR Pass";
@@ -1106,7 +1185,6 @@ window.escalatePriority = async function (id) {
   showToast(id + " escalated to URGENT priority!");
 };
 
-// =========================================================
 // LIVE CAMERA QR SCANNER + MANUAL FALLBACK (UNIT-SCOPED)
 // =========================================================
 async function processCheckInCode(rawCode) {
