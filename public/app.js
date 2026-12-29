@@ -1338,10 +1338,168 @@ function applyPortalMode() {
     switchTab("patient");
   }
 }
+function initStaffClosureControls(allowedUnits) {
+  const deptSel = document.getElementById("closureDeptSelect");
+  const dateInp = document.getElementById("closureDateInput");
+  if (!deptSel || !dateInp) return;
+
+  const units = Array.isArray(allowedUnits) && allowedUnits.length > 0
+    ? allowedUnits
+    : Object.keys(DEPARTMENTS);
+
+  deptSel.innerHTML = units
+    .filter((code) => DEPARTMENTS[code])
+    .map((code) => `<option value="${code}">${escapeHtml(DEPARTMENTS[code])}</option>`)
+    .join("");
+
+  dateInp.value = getTodayISO();
+  dateInp.min = getTodayISO();
+  renderStaffClosureGrid();
+}
+
+async function saveClosureRecord(record) {
+  allClosures = allClosures.filter(
+    (c) =>
+      !(
+        c.hospital === record.hospital &&
+        c.dept === record.dept &&
+        c.date === record.date &&
+        c.slot === record.slot
+      )
+  );
+  allClosures.push(record);
+  localStorage.setItem(CLOSURES_STORAGE_KEY, JSON.stringify(allClosures));
+
+  if (supabaseClient) {
+    const { error } = await supabaseClient
+      .from("slot_closures")
+      .upsert([record], { onConflict: "hospital,dept,date,slot" });
+    if (error) {
+      console.warn("Supabase slot_closures sync warning (saved locally):", error.message);
+    } else {
+      await fetchClosures();
+    }
+  }
+}
+
+async function removeClosureRecord(hospital, dept, date, slot) {
+  allClosures = allClosures.filter(
+    (c) =>
+      !(
+        c.hospital === hospital &&
+        c.dept === dept &&
+        c.date === date &&
+        c.slot === slot
+      )
+  );
+  localStorage.setItem(CLOSURES_STORAGE_KEY, JSON.stringify(allClosures));
+
+  if (supabaseClient) {
+    await supabaseClient
+      .from("slot_closures")
+      .delete()
+      .eq("hospital", hospital)
+      .eq("dept", dept)
+      .eq("date", date)
+      .eq("slot", slot);
+  }
+}
+
+async function setFullDayClosure(shouldClose) {
+  if (!staffProfile || staffProfile.role === "admin") return;
+  const hospital = staffProfile.hospital;
+  const dept = document.getElementById("closureDeptSelect").value;
+  const date = document.getElementById("closureDateInput").value;
+  const reason = document.getElementById("closureReasonInput").value.trim() || "Public Holiday — Closed";
+
+  if (!date) return showToast("Select a date first.");
+
+  if (shouldClose) {
+    await saveClosureRecord({
+      hospital,
+      dept,
+      date,
+      slot: "ALL_DAY",
+      reason,
+      updated_by: staffProfile.full_name
+    });
+    showToast(`Closed all 24h slots on ${date} (${reason})`);
+  } else {
+    allClosures = allClosures.filter(
+      (c) => !(c.hospital === hospital && c.dept === dept && c.date === date)
+    );
+    localStorage.setItem(CLOSURES_STORAGE_KEY, JSON.stringify(allClosures));
+    if (supabaseClient) {
+      await supabaseClient
+        .from("slot_closures")
+        .delete()
+        .eq("hospital", hospital)
+        .eq("dept", dept)
+        .eq("date", date);
+    }
+    showToast(`Reopened all 24h slots on ${date}`);
+  }
+  refreshAllViews();
+}
+
+function renderStaffClosureGrid() {
+  const grid = document.getElementById("staffClosureSlotsGrid");
+  if (!grid || !staffProfile || staffProfile.role === "admin") return;
+
+  const hospital = staffProfile.hospital;
+  const dept = document.getElementById("closureDeptSelect")?.value;
+  const date = document.getElementById("closureDateInput")?.value;
+  if (!dept || !date) return;
+
+  grid.innerHTML = "";
+  ALL_TIME_SLOTS.forEach((slotObj) => {
+    const slot = slotObj.label;
+    const closure = getSlotClosure(hospital, dept, date, slot);
+    const isFullDay = closure?.slot === "ALL_DAY";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "slot-btn";
+    if (closure) {
+      btn.style.borderColor = "#dc2626";
+      btn.style.background = "rgba(220, 38, 38, 0.08)";
+    }
+
+    btn.innerHTML =
+      `<span class="slot-time">${slot}</span>` +
+      `<span class="slot-cap ${closure ? "cap-full" : "cap-open"}">${
+        closure ? "⛔ " + escapeHtml(closure.reason || "Closed") : "✅ Open (24h)"
+      }</span>`;
+
+    btn.addEventListener("click", async () => {
+      if (isFullDay) {
+        showToast("Full day is closed. Click 'Reopen Full Day' first to manage single hours.");
+        return;
+      }
+      if (closure) {
+        await removeClosureRecord(hospital, dept, date, slot);
+        showToast(`Reopened ${slot}`);
+      } else {
+        const reason = document.getElementById("closureReasonInput").value.trim() || "Holiday / Staff Away";
+        await saveClosureRecord({
+          hospital,
+          dept,
+          date,
+          slot,
+          reason,
+          updated_by: staffProfile.full_name
+        });
+        showToast(`Closed ${slot} (${reason})`);
+      }
+      refreshAllViews();
+    });
+
+    grid.appendChild(btn);
+  });
+}
 
 function init() {
   populateFacilityDropdowns();
-
   const dateInput = document.getElementById("dateInput");
   dateInput.value = getTodayISO();
   dateInput.min = getTodayISO();
@@ -1359,6 +1517,7 @@ function init() {
 
   const toggleHoursBtn = document.getElementById("toggleHoursBtn");
   if (toggleHoursBtn) {
+    toggleHoursBtn.textContent = showAll24Hours ? "Clinic Hours (8am–6pm)" : "Show 24h";
     toggleHoursBtn.addEventListener("click", () => {
       showAll24Hours = !showAll24Hours;
       toggleHoursBtn.textContent = showAll24Hours ? "Clinic Hours (8am–6pm)" : "Show 24h";
@@ -1367,6 +1526,11 @@ function init() {
     });
   }
 
+  document.getElementById("closureDeptSelect")?.addEventListener("change", renderStaffClosureGrid);
+  document.getElementById("closureDateInput")?.addEventListener("change", renderStaffClosureGrid);
+  document.getElementById("closeFullDayBtn")?.addEventListener("click", () => setFullDayClosure(true));
+  document.getElementById("reopenFullDayBtn")?.addEventListener("click", () => setFullDayClosure(false));
+  
   document.getElementById("bookingForm").addEventListener("submit", handleBookingSubmit);
 
   document.getElementById("selectClinicalLaneBtn")?.addEventListener("click", () => setPortalLane("clinical"));
